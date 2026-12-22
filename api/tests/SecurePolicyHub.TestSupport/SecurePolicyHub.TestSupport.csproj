@@ -1,8 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/SecurePolicyHub.Api/SecurePolicyHub.Api.csproj" />
+    <ProjectReference Include="../../src/SecurePolicyHub.Migrator/SecurePolicyHub.Migrator.csproj" />
+    <None Include="../../database/postgres-roles.sh" Link="postgres-roles.sh" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit.v3.assert" />
     <PackageReference Include="xunit.v3.extensibility.core" />
   </ItemGroup>
 </Project>

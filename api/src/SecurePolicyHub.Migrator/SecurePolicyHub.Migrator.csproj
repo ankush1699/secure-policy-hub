@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SecurePolicyHub.Infrastructure/SecurePolicyHub.Infrastructure.csproj" />
+    <ProjectReference Include="../SecurePolicyHub.Migrations.Postgres/SecurePolicyHub.Migrations.Postgres.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+</Project>

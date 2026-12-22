@@ -13,7 +13,17 @@ You need Docker, or nothing at all if you use GitHub Codespaces (**Code → Code
 docker compose up --build --wait
 ```
 
-Open <http://localhost:8081>. Stop with `docker compose down`.
+Open <http://localhost:8081> in Chrome, Edge or Firefox and create an account. Safari refuses secure cookies on plain `http://localhost`, so signing in there does not survive a page reload.
+
+To sign in as the administrator, look up the generated password:
+
+```bash
+grep FIRST_ADMIN .env
+```
+
+Stop with `docker compose down`. Add `-v` to delete the data as well.
+
+**Coming from the phase 1 version?** The database roles are created only with a new data directory. Run `docker compose down -v` once, then the two commands above.
 
 ## Develop
 
@@ -26,6 +36,8 @@ Requires the .NET 10 SDK and Node 24. Codespaces has both.
 | Run only the attack tests | `dotnet test api/tests/SecurePolicyHub.SecurityTests` |
 | Install web packages | `npm --prefix web ci` |
 | Lint, test, build the web app | `npm --prefix web run lint`, `npm --prefix web test`, `npm --prefix web run build` |
+| Browser tests against the running Compose stack | `npm --prefix web run e2e` |
+| Add a migration after changing the model | see [Architecture](docs/architecture.md#database-changes) |
 | Regenerate the Angular API types | build the API, then `npm --prefix web run generate:api` |
 
 ## Documentation

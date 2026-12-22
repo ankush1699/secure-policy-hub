@@ -7,21 +7,43 @@ services:
       POSTGRES_DB: policyhub
       POSTGRES_USER: policyhub
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init-env.sh first}
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?Run scripts/init-env.sh first}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Run scripts/init-env.sh first}
     volumes:
       - postgres-data:/var/lib/postgresql
+      - ./api/database/postgres-roles.sh:/docker-entrypoint-initdb.d/roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U policyhub -d policyhub"]
+      # Over TCP, because PostgreSQL answers on its local socket while the role script still runs.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U policyhub -d policyhub"]
       interval: 3s
       timeout: 3s
       retries: 20
 
-  api:
-    build: ./api
+  # Updates the schema, then exits. It connects as the owner of the tables; the API never does.
+  migrate:
+    build: { context: ./api, target: migrator }
     environment:
-      ConnectionStrings__Database: Host=postgres;Database=policyhub;Username=policyhub;Password=${POSTGRES_PASSWORD}
-      Proxy__TrustedNetwork: 172.16.0.0/12
+      ConnectionStrings__Database: Host=postgres;Database=policyhub;Username=policyhub_owner;Password=${OWNER_DB_PASSWORD};GSS Encryption Mode=Disable
+      FirstAdmin__Email: ${FIRST_ADMIN_EMAIL:?Run scripts/init-env.sh first}
+      FirstAdmin__Password: ${FIRST_ADMIN_PASSWORD:?Run scripts/init-env.sh first}
     depends_on:
       postgres: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  api:
+    build: { context: ./api, target: api }
+    environment:
+      ConnectionStrings__Database: Host=postgres;Database=policyhub;Username=policyhub_app;Password=${APP_DB_PASSWORD};GSS Encryption Mode=Disable
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Run scripts/init-env.sh first}
+      Cors__AllowedOrigins__0: http://localhost:8081
+      Cors__AllowedOrigins__1: ${CODESPACE_ORIGIN:-}
+      Proxy__TrustedNetwork: 172.16.0.0/12
+      RateLimits__Credentials: ${CREDENTIAL_ATTEMPTS_PER_MINUTE:-10}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

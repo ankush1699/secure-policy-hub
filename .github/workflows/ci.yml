@@ -83,8 +83,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: ./scripts/init-env.sh
       - run: docker compose up --build --wait --wait-timeout 180
+        env:
+          # The browser tests sign in many times from one address. RateLimitTests covers the limit itself.
+          CREDENTIAL_ATTEMPTS_PER_MINUTE: 1000
       - name: Web page, API and database answer through one address
         run: |
           curl -fsS http://localhost:8081/api/v1/system/status | tee status.json
@@ -94,5 +99,11 @@ jobs:
           ! grep -q 'CSP_NONCE' page.html
           curl -fsS -D api-headers.txt http://localhost:8081/api/v1/system/status -o /dev/null
           ! grep -qi '^server: nginx/' api-headers.txt
+      - name: Browser tests
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
       - if: failure()
         run: docker compose logs

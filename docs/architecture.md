@@ -13,6 +13,8 @@ flowchart LR
 
 Only `web` is published to the host. The API and the database are reachable only inside the Docker network. The browser sees one address, so the Angular app needs no CORS permission in this setup.
 
+The same containers can run in Azure. [deployment.md](deployment.md) shows what changes.
+
 ## Layers
 
 ```mermaid

@@ -1,0 +1,10 @@
+# Adds invented people, policies and claims:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up --build --wait
+#
+# Only the migrator runs in Development. The API keeps its production settings.
+services:
+  migrate:
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      Demo__Password: ${DEMO_PASSWORD:?Run scripts/init-env.sh first}

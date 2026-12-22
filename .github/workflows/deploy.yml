@@ -1,0 +1,88 @@
+name: Deploy to Azure
+
+# Runs only when a person starts it: Actions > Deploy to Azure > Run workflow. See docs/deployment.md.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type "deploy". Azure charges for what this creates.
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # Lets this run prove to Azure which repository and branch it belongs to.
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: inputs.confirm == 'deploy' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      TAG: ${{ github.sha }}
+      AZURE_EXTENSION_USE_DYNAMIC_INSTALL: yes_without_prompt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Sign in to Azure without a stored password
+        env:
+          CLIENT: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT: ${{ vars.AZURE_TENANT_ID }}
+          SUBSCRIPTION: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          token="$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)"
+          echo "::add-mask::$token"
+          az login --service-principal --username "$CLIENT" --tenant "$TENANT" --federated-token "$token" --output none
+          az account set --subscription "$SUBSCRIPTION"
+
+      - name: Build and push the images
+        run: |
+          registry="$(az acr list --resource-group "$GROUP" --query '[0].name' --output tsv)"
+          az acr login --name "$registry"
+          docker build --target api --tag "$registry.azurecr.io/api:$TAG" api
+          docker build --target migrator --tag "$registry.azurecr.io/migrate:$TAG" api
+          docker build --tag "$registry.azurecr.io/web:$TAG" web
+          for image in api migrate web; do
+            docker push "$registry.azurecr.io/$image:$TAG"
+          done
+
+      - name: Create or update network, database and jobs
+        env:
+          FIRST_ADMIN_EMAIL: ${{ vars.FIRST_ADMIN_EMAIL }}
+        run: |
+          az deployment group create --resource-group "$GROUP" --name platform --template-file infra/platform.bicep \
+            --parameters imageTag="$TAG" firstAdminEmail="$FIRST_ADMIN_EMAIL" --output none
+
+      # The app is updated only if both succeed, as in Docker Compose.
+      - name: Prepare the database
+        run: |
+          for job in database-setup migrate; do
+            run="$(az containerapp job start --resource-group "$GROUP" --name "$job" --query name --output tsv)"
+            status=Running
+            for _ in $(seq 90); do
+              status="$(az containerapp job execution show --resource-group "$GROUP" --name "$job" \
+                --job-execution-name "$run" --query properties.status --output tsv)"
+              [[ "$status" == Running || "$status" == Processing ]] || break
+              sleep 10
+            done
+            echo "$job: $status"
+            [[ "$status" == Succeeded ]]
+          done
+
+      - name: Update the app
+        run: |
+          url="$(az deployment group create --resource-group "$GROUP" --name app --template-file infra/app.bicep \
+            --parameters imageTag="$TAG" --query properties.outputs.url.value --output tsv)"
+          echo "URL=$url" >> "$GITHUB_ENV"
+
+      - name: Page, API and database answer
+        run: |
+          curl -fsS --retry 20 --retry-delay 10 --retry-all-errors "$URL/api/v1/system/status" | tee status.json
+          grep -q '"databaseAvailable":true' status.json
+          echo "Deployed to $URL" >> "$GITHUB_STEP_SUMMARY"

@@ -8,7 +8,7 @@
 4. `api/src/SecurePolicyHub.Api/Middleware/`: code that runs for every request.
 5. `api/tests/SecurePolicyHub.TestSupport/ApiFactory.cs`: how tests start the real API with a real database.
 6. `web/src/app/features/status/status-page.ts`: the screen that calls the endpoint.
-7. `docker-compose.yml` and `web/nginx.conf`: how the parts connect.
+7. `docker-compose.yml` and `web/nginx.conf.template`: how the parts connect.
 
 Then, for phase 2:
 
@@ -50,6 +50,12 @@ Then, for phase 6:
 31. `web/src/app/features/account/security-page.ts` and `web/src/app/shared/confirm-dialog.ts`.
 32. `docs/threat-model.md`.
 
+Then, for phase 7:
+
+33. `api/src/SecurePolicyHub.Migrator/DemoData.cs`: the whole domain in one short story.
+34. `infra/foundation.bicep`, `platform.bicep`, `app.bicep`, in this order.
+35. `.github/workflows/deploy.yml`.
+
 ## If you know Spring Boot
 
 | Spring Boot | ASP.NET Core | Where |
@@ -87,6 +93,8 @@ Then, for phase 6:
 | `@Procedure`, `@Query(nativeQuery = true)` | `Database.SqlQuery<T>($"...")` | `ClaimsReport.cs` |
 | `AuthorizationManager` | `IAuthorizationRequirement` with an `AuthorizationHandler` | `SecondFactor.cs` |
 | `AccessDeniedHandler` | `IAuthorizationMiddlewareResultHandler` | `SecondFactorAnswer` in `SecondFactor.cs` |
+| `CommandLineRunner` with `@Profile("dev")` | A class that checks `IHostEnvironment.IsDevelopment()` | `DemoData.cs` |
+| Spring Cloud Azure Key Vault | Container Apps reads the vault and sets environment variables | `app.bicep` |
 | `@Retryable` | A loop, here | `UserAdministration.cs` |
 | Maven parent POM | `Directory.Build.props`, `Directory.Packages.props` | `api/` |
 
@@ -211,3 +219,23 @@ Service lifetimes differ from Spring's default singleton. **Singleton** lives as
 **What does the ZAP baseline scan prove?** Little alone: no missing headers and no careless settings on public pages. It does not sign in, so it cannot find a broken ownership check. The security tests do that.
 
 **A scan finds a critical vulnerability in the base image. What do you do?** Check if a fixed version exists and rebuild with it. If not, look at whether the vulnerable part is reachable here, write down the decision and check again.
+
+### Phase 7: release
+
+**Is it deployed?** No. The files compile and the layout was tried locally. Say so if someone asks. It is a better answer than a guess.
+
+**What is Bicep?** A language for describing Azure resources. You write what should exist, and Azure works out what to create or change. Running it twice changes nothing the second time.
+
+**How does GitHub sign in without a password?** GitHub signs a token that says "this is a run on `main` of this repository". Azure is set up to trust exactly that sentence and gives back a short-lived token. Nothing can leak from the repository settings.
+
+**What is a managed identity?** An account for a program, managed by Azure. The program never sees a password for it. Here it is used to fetch images and secrets.
+
+**Why are there two identities, one for the app and one for the jobs?** The jobs know the password that can change tables. If someone takes over the app, they cannot reach it.
+
+**Why run migrations in a job and not when the API starts?** The API would need permission to change tables, and two copies starting together would race. A job runs once, with its own permissions, and the app is updated only if it succeeds.
+
+**Why not deploy on every merge?** For a team with monitoring that is the goal. Here each deployment can cost money and nobody watches it, so a person decides.
+
+**Why does the app run as a single copy?** Rate limits are counted in memory. Two copies would each allow the full number. The fix is a shared counter, for example in Redis.
+
+**How would you update without downtime when the schema changes?** In two releases. First add the new column and write to both, then remove the old one when no running version needs it.

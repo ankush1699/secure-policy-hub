@@ -35,18 +35,21 @@ public sealed class DatabaseSetup(
         {
             Id = Guid.CreateVersion7(), UserName = email, Email = email, FullName = "Administrator",
         };
-        ThrowIfFailed(await users.CreateAsync(admin, password));
-        ThrowIfFailed(await users.AddToRoleAsync(admin, Roles.Admin));
+        (await users.CreateAsync(admin, password)).ThrowIfFailed();
+        (await users.AddToRoleAsync(admin, Roles.Admin)).ThrowIfFailed();
         await transaction.CommitAsync(cancellationToken);
         logger.LogInformation("Created the first administrator.");
     }
+}
 
-    private static void ThrowIfFailed(IdentityResult result)
+internal static class IdentityResults
+{
+    public static void ThrowIfFailed(this IdentityResult result)
     {
         if (!result.Succeeded)
         {
             throw new InvalidOperationException(
-                "Could not create the first administrator: " + string.Join(" ", result.Errors.Select(error => error.Description)));
+                "Could not create an account: " + string.Join(" ", result.Errors.Select(error => error.Description)));
         }
     }
 }

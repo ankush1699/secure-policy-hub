@@ -23,7 +23,7 @@ Compose starts them in order: PostgreSQL must be healthy, then `migrate` must su
 1. The browser opens `/`. nginx sends `index.html` and puts a new random nonce in the page and in the Content Security Policy header.
 2. Angular's router (`web/src/app/app.routes.ts`) loads the status page only when it is needed.
 3. `status-page.ts` calls `GET /api/v1/system/status` with `httpResource`, which exposes loading, error and value as signals.
-4. nginx (`web/nginx.conf`) forwards `/api` to the API and passes on the client's address.
+4. nginx (`web/nginx.conf.template`) forwards `/api` to the API and passes on the client's address.
 5. The request goes through the middleware in `Program.cs`: forwarded address, correlation ID, security headers, error handling, CORS.
 6. `SystemController` asks `IDatabaseProbe`. The implementation, `DatabaseProbe`, uses EF Core to open a PostgreSQL connection.
 7. The answer returns as JSON. If anything throws, the caller gets a generic error with a correlation ID, and the details go to the log only.
@@ -38,7 +38,7 @@ One database, `policyhub`. No tables yet. The connection string comes from an en
 |---|---|---|---|---|
 | Errors expose stack traces or connection strings | Return the exception; return a generic error | Generic error plus a correlation ID to find it in the log | `Program.cs` | `An_unexpected_error_reveals_nothing_about_the_code` |
 | A malicious site reads API data | Allow all origins; allow exact ones | Exact origins; empty by default | `Program.cs` | `Other_origins_get_no_cors_permission` |
-| Injected script runs in the page | No policy; allow inline code; nonce | A nonce that changes on every page load | `web/nginx.conf` | CI job "Clean clone starts with Docker Compose" checks the header and nonce |
+| Injected script runs in the page | No policy; allow inline code; nonce | A nonce that changes on every page load | `web/nginx.conf.template` | CI job "Clean clone starts with Docker Compose" checks the header and nonce |
 | Attacker writes fake log lines | Trust the caller's ID; ignore it; validate it | Accept only 8 to 64 letters, digits and hyphens | `CorrelationIdMiddleware.cs` | `A_suspicious_correlation_id_is_replaced` |
 | Direct access to API or database | Publish all ports; publish one | Publish only the web port, on localhost | `docker-compose.yml` | None |
 
@@ -373,7 +373,7 @@ The query improvement, with plans and numbers, is in [query-tuning.md](query-tun
 | Grype, all three images | Weekly, and when a Dockerfile or package list changes | High and critical vulnerabilities that already have a fix |
 | ZAP baseline | Same | Any warning not listed in `.github/zap-rules.tsv` |
 
-The first run found two real things. The ready-made unprivileged nginx image was two months old and had critical vulnerabilities, so `web/Dockerfile` now starts from the official image, installs updates and removes the need for root itself. And three headers that isolate the page from other sites were missing, so `web/nginx.conf` now sends them. The rules file explains each warning that is ignored.
+The first run found two real things. The ready-made unprivileged nginx image was two months old and had critical vulnerabilities, so `web/Dockerfile` now starts from the official image, installs updates and removes the need for root itself. And three headers that isolate the page from other sites were missing, so `web/nginx.conf.template` now sends them. The rules file explains each warning that is ignored.
 
 ZAP looks at the public pages and their headers. It does not sign in and does not attack. The attacks are in `SecurityTests`.
 
@@ -388,3 +388,50 @@ docker compose exec postgres psql -U policyhub policyhub -c 'SELECT "EnabledAt",
 ```
 
 The browser tests set up the administrator's second factor themselves and keep the secret in `web/.e2e-admin.json`, which Git ignores. If you have already set it up by hand, run them against an empty database.
+
+## Phase 7: release
+
+**Built:** everything that a deployment to Azure needs, and demo data. **Not done:** the deployment itself. No Azure resource exists. See [deployment.md](deployment.md) for the guide and [demo-video.md](demo-video.md) for the video script.
+
+### From commit to running app
+
+1. A person starts the workflow `deploy.yml` and types `deploy`. Nothing else can start it.
+2. GitHub issues a signed token that names the repository and the branch. Azure trusts it for `main` of this repository only (`foundation.bicep`), so no Azure password is stored in GitHub.
+3. The workflow builds the same Dockerfiles as Docker Compose and pushes the images.
+4. `platform.bicep` creates the network, the database without a public address, and two jobs.
+5. The job `database-setup` runs `postgres-roles.sh`, the same script as in Docker Compose. The job `migrate` applies the migrations.
+6. `app.bicep` starts nginx and the API side by side. Only nginx can be reached from outside.
+7. Both fetch their secrets from Key Vault with a managed identity.
+
+### What differs from Docker Compose
+
+| | Docker Compose | Azure |
+|---|---|---|
+| Secrets | `.env` | Key Vault. Each identity can read only its own. |
+| nginx finds the API at | `api:8080` | `localhost:8081` (`API_ADDRESS`) |
+| Client address comes from | The connection | The last entry that the ingress adds (`TRUSTED_PROXY`) |
+| Database connection | Unencrypted, inside one Docker network | TLS with a checked certificate |
+| Documents | Docker volume | Azure file share, reachable from the app's subnet only |
+
+### Demo data
+
+`DemoData.cs` in the migrator adds seven people, seven policies and five claims. It uses the same domain methods as the API, so every record is one the app could have produced. It runs only when the environment is Development **and** a demo password is set.
+
+### Security decisions
+
+| Threat | Options | Choice | Code | Test |
+|---|---|---|---|---|
+| A stolen Azure password in GitHub | Stored secret; federated sign-in | Federated: a token per run, for one branch | `foundation.bicep`, `deploy.yml` | None; not deployed |
+| The app can read the owner's database password | One identity for all; one per task | One for the app, one for the two jobs | `foundation.bicep` | None; not deployed |
+| The database is attacked from the internet | Firewall rules; no public address | No public address | `platform.bicep`, `database.bicep` | None; not deployed |
+| Invented client addresses beat the rate limit | Use the whole header; the last entry only | The last entry, and only from a trusted proxy | `nginx.conf.template` | Tried by hand with the Azure layout: 12 sign-ins with changing first entries were stopped at the 11th |
+| Demo accounts with a shared password reach production | A note in the guide; refuse in code | Refuse in code | `DemoData.cs` | `Demo_accounts_never_reach_production` |
+| Someone deploys by accident | Deploy on every merge; by hand | By hand, with a typed confirmation | `deploy.yml` | None |
+
+### Try it
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up --build --wait
+```
+
+Then sign in as `carla@demo.example.test` with the password from `grep DEMO_PASSWORD .env`.

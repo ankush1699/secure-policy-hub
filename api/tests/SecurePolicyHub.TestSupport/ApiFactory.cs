@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging;
 using SecurePolicyHub.Api.Controllers;
 using SecurePolicyHub.Domain;
@@ -55,7 +57,10 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await RunMigratorAsync();
     }
 
-    public async Task RunMigratorAsync(params (string Key, string Value)[] settings)
+    public Task RunMigratorAsync(params (string Key, string Value)[] settings) =>
+        RunMigratorAsync(Environments.Production, settings);
+
+    public async Task RunMigratorAsync(string environment, params (string Key, string Value)[] settings)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
@@ -65,11 +70,14 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             .Build());
         services.AddLogging();
         services.AddInfrastructure();
+        services.AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = environment });
         services.AddScoped<DatabaseSetup>();
+        services.AddScoped<DemoData>();
 
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<DatabaseSetup>().RunAsync(CancellationToken.None);
+        await scope.ServiceProvider.GetRequiredService<DemoData>().AddAsync(CancellationToken.None);
     }
 
     public async Task<TestUser> CreateUserAsync(string role, string? fullName = null)

@@ -7,7 +7,7 @@ Only controls that exist today are listed. Tests are in `api/tests/SecurePolicyH
 | Error messages reveal code or secrets (API8) | Generic Problem Details with a correlation ID | `Program.cs` | `MisconfigurationTests.An_unexpected_error_reveals_nothing_about_the_code` |
 | Another website reads API responses (API8) | CORS allows exact origins from configuration | `Program.cs` | `MisconfigurationTests.Other_origins_get_no_cors_permission` |
 | Framing, content sniffing, script injection (API8) | Security headers on every API response | `SecurityHeadersMiddleware.cs` | `MisconfigurationTests.Every_response_carries_security_headers` |
-| Cross-site scripting in the web app | Content Security Policy with a new nonce per page load | `web/nginx.conf` | CI job "Clean clone starts with Docker Compose" checks that the header is sent and the nonce is filled in |
+| Cross-site scripting in the web app | Content Security Policy with a new nonce per page load | `web/nginx.conf.template` | CI job "Clean clone starts with Docker Compose" checks that the header is sent and the nonce is filled in |
 | Forged log entries | Correlation IDs accepted only in a strict format | `CorrelationIdMiddleware.cs` | `MisconfigurationTests.A_suspicious_correlation_id_is_replaced` |
 | API documentation exposed in production (API9) | OpenAPI and Scalar are mapped in Development only | `Program.cs` | `MisconfigurationTests.Api_documentation_is_not_served_in_production` |
 | Faked client address | `X-Forwarded-For` trusted only from the configured network | `Program.cs` | `RateLimitTests.A_faked_forwarding_header_does_not_give_a_fresh_allowance` |
@@ -32,7 +32,7 @@ Only controls that exist today are listed. Tests are in `api/tests/SecurePolicyH
 | Parallel claims exceed the coverage (API6) | Check and booking are one `UPDATE`; a `CHECK` constraint backs it | `ClaimService.ReserveCoverageAsync`, `PolicyTables.cs` | `BusinessFlowTests.Parallel_claims_cannot_exceed_the_coverage` |
 | One claim filed twice | `Idempotency-Key`, unique per customer. Another body with the same key is refused. | `ClaimService.SubmitAsync` | `BusinessFlowTests.Sending_one_claim_many_times_...`, `A_key_cannot_be_reused_for_another_claim` |
 | Malicious upload | Type decided by the first bytes, 5 MB and 10 files at most, random storage name, download only | `DocumentCheck.cs`, `FileDocumentStore.cs` | `MaliciousUploadTests` |
-| Stored cross-site scripting | Angular shows user text as text; Content Security Policy as a second layer | `claim-detail-page.ts`, `nginx.conf` | `web/e2e/claims.spec.ts` |
+| Stored cross-site scripting | Angular shows user text as text; Content Security Policy as a second layer | `claim-detail-page.ts`, `nginx.conf.template` | `web/e2e/claims.spec.ts` |
 | Secrets or personal data in logs | Logs hold IDs only | `AuthService.cs` | `BrokenAuthenticationTests.Logs_contain_no_password_token_or_email` |
 | Attacker controls the API's database connection | The API's role cannot change tables, roles or migration history | `postgres-roles.sh`, grants in each migration | `DatabaseRoleTests` |
 | A query without an ownership filter (API1) | PostgreSQL row-level security on six tables | `DatabaseDepth` migration, `RowSecurityInterceptor.cs` | `RowLevelSecurityTests` (removes the application's checks and tries the attack, with and without row security) |
@@ -45,6 +45,9 @@ Only controls that exist today are listed. Tests are in `api/tests/SecurePolicyH
 | Stolen database contains authenticator secrets | AES-256-GCM, key in the configuration, bound to the user | `Mfa.cs` | `MfaTests.A_stored_secret_is_encrypted_and_bound_to_its_user` |
 | Known vulnerabilities in the images | Weekly scan with Grype | `security-scans.yml` | The scan itself |
 | A header or page setting gets lost | Weekly ZAP baseline scan | `security-scans.yml` | The scan itself |
+| Demo accounts reach production | Added only in Development and only with a password set | `DemoData.cs` | `MigratorTests.Demo_accounts_never_reach_production` (integration) |
+| Stolen deployment password | None exists. GitHub signs in to Azure with a token per run, for `main` only. | `infra/foundation.bicep`, `deploy.yml` | None; not deployed yet |
+| Mistakes in the Azure files | Compiled with warnings as errors, scripts checked with ShellCheck | `ci.yml` | The CI job itself |
 | Known vulnerable packages | The build fails on a vulnerable NuGet package, indirect ones included | `Directory.Packages.props` | The build itself |
 | Container break-out | Unprivileged users, no Linux capabilities, read-only API file system | `docker-compose.yml`, Dockerfiles | None; checked by reading |
 | Leaked secrets in the repository | `.env` is generated with random values and ignored by Git | `scripts/init-env.sh` | None; checked by reading |

@@ -45,6 +45,18 @@ const TASKS: readonly Task[] = [
   },
   { title: 'Users', text: 'See all accounts and change roles.', link: '/admin/users', roles: ['Admin'] },
   {
+    title: 'Audit log',
+    text: 'See who did what, and what was refused.',
+    link: '/admin/audit',
+    roles: ['Admin'],
+  },
+  {
+    title: 'Claims report',
+    text: 'Totals per policy type for any period.',
+    link: '/admin/claims-report',
+    roles: ['Admin'],
+  },
+  {
     title: 'System status',
     text: 'Check that the API and the database respond.',
     link: '/status',

@@ -17,6 +17,7 @@ add() {
 add POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 add OWNER_DB_PASSWORD "$(openssl rand -hex 24)"
 add APP_DB_PASSWORD "$(openssl rand -hex 24)"
+add SQLSERVER_SA_PASSWORD "Aa1-$(openssl rand -hex 24)"
 
 # The private key that signs access tokens: P-256, PKCS#8, base64 on one line.
 add JWT_SIGNING_KEY "$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \

@@ -7,10 +7,13 @@ using SecurePolicyHub.Application.Claims;
 using SecurePolicyHub.Domain;
 using SecurePolicyHub.Domain.Claims;
 using SecurePolicyHub.Domain.Policies;
+using SecurePolicyHub.Infrastructure.Auditing;
+using SecurePolicyHub.Infrastructure.Database;
 
 namespace SecurePolicyHub.Infrastructure.Claims;
 
-internal sealed class ClaimService(AppDbContext db, IDocumentStore documents, TimeProvider time) : IClaimService
+internal sealed class ClaimService(
+    AppDbContext db, IDocumentStore documents, AuditLog audit, TimeProvider time) : IClaimService
 {
     public async Task<PagedResult<ClaimDetails>> ListAsync(
         Caller caller, ClaimStatus? status, PageRequest page, CancellationToken cancellationToken)
@@ -53,11 +56,12 @@ internal sealed class ClaimService(AppDbContext db, IDocumentStore documents, Ti
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             db.Claims.Add(claim);
+            audit.Add("SubmitClaim", Subjects.Claim, claim.Id);
             await db.SaveChangesAsync(cancellationToken);
             await ReserveCoverageAsync(claim, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (db.IsUniqueViolation(exception))
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
         {
             // The same request arrived twice at the same moment. The other one created the claim.
             db.ChangeTracker.Clear();
@@ -103,6 +107,7 @@ internal sealed class ClaimService(AppDbContext db, IDocumentStore documents, Ti
                 throw new ArgumentOutOfRangeException(nameof(action), action, null);
         }
 
+        audit.Add($"{action}Claim", Subjects.Claim, id);
         await SaveAsync(cancellationToken);
         if (action == ClaimAction.Reject)
         {
@@ -127,6 +132,7 @@ internal sealed class ClaimService(AppDbContext db, IDocumentStore documents, Ti
         try
         {
             claim.AddDocument(document.FileName, document.ContentType, document.Content.Length, storageName, time.GetUtcNow());
+            audit.Add("AddDocument", Subjects.Claim, id);
             await SaveAsync(cancellationToken);
         }
         catch
@@ -199,7 +205,7 @@ internal sealed class ClaimService(AppDbContext db, IDocumentStore documents, Ti
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || db.IsUniqueViolation(exception))
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || exception.IsUniqueViolation())
         {
             throw new ConflictException();
         }

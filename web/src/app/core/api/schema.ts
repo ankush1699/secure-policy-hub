@@ -111,6 +111,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Outcome?: components["schemas"]["AuditOutcome"];
+                    UserId?: string;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagedResponseOfAuditEntry"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -1402,6 +1442,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/claims-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    From?: string;
+                    To?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClaimsSummaryRow"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/status": {
         parameters: {
             query?: never;
@@ -1445,6 +1532,25 @@ export interface components {
             /** Format: uuid */
             agentId: null | string;
         };
+        AuditEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            userId: null | string;
+            userName: null | string;
+            action: string;
+            subjectType: null | string;
+            /** Format: uuid */
+            subjectId: null | string;
+            subjectName: null | string;
+            outcome: components["schemas"]["AuditOutcome"];
+            details: null | string;
+            correlationId: null | string;
+        };
+        /** @enum {unknown} */
+        AuditOutcome: "Succeeded" | "Denied";
         ChangePolicyRequest: {
             /** Format: int32 */
             version: null | number;
@@ -1507,6 +1613,23 @@ export interface components {
             documents: components["schemas"]["ClaimDocumentResponse"][];
             actions: components["schemas"]["ClaimAction"][];
         };
+        ClaimsSummaryRow: {
+            policyType: string;
+            /** Format: int32 */
+            claims: number;
+            /** Format: int32 */
+            undecided: number;
+            /** Format: int32 */
+            approved: number;
+            /** Format: int32 */
+            rejected: number;
+            /** Format: double */
+            claimedAmount: number;
+            /** Format: double */
+            approvedAmount: number;
+            /** Format: double */
+            averageHoursToDecision: null | number;
+        };
         /** @enum {unknown} */
         ClaimStatus: "Submitted" | "UnderReview" | "Approved" | "Rejected" | "Paid";
         CreatePolicyRequest: {
@@ -1551,6 +1674,15 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        PagedResponseOfAuditEntry: {
+            items: components["schemas"]["AuditEntry"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+        };
         PagedResponseOfClaimResponse: {
             items: components["schemas"]["ClaimResponse"][];
             /** Format: int32 */

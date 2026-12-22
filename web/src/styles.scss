@@ -96,7 +96,7 @@ a:not([matButton]) {
   gap: 1rem;
   margin-bottom: 0.5rem;
 
-  mat-form-field:first-child:not(:only-child) {
+  mat-form-field:has(input:not([type='date'])) {
     flex: 1 1 16rem;
   }
 }

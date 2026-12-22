@@ -4,10 +4,11 @@ using SecurePolicyHub.Application;
 using SecurePolicyHub.Application.Policies;
 using SecurePolicyHub.Domain;
 using SecurePolicyHub.Domain.Policies;
+using SecurePolicyHub.Infrastructure.Auditing;
 
 namespace SecurePolicyHub.Infrastructure.Policies;
 
-internal sealed class PolicyService(AppDbContext db, TimeProvider time) : IPolicyService
+internal sealed class PolicyService(AppDbContext db, AuditLog audit, TimeProvider time) : IPolicyService
 {
     private DateOnly Today => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
 
@@ -45,17 +46,18 @@ internal sealed class PolicyService(AppDbContext db, TimeProvider time) : IPolic
 
         var policy = Policy.Draft(RandomNumbers.New("POL"), customerId, terms, time.GetUtcNow());
         db.Policies.Add(policy);
+        audit.Add("CreatePolicy", Subjects.Policy, policy.Id);
         await db.SaveChangesAsync(cancellationToken);
         return await FindAsync(caller, policy.Id, cancellationToken);
     }
 
     public Task<PolicyDetails?> ChangeAsync(
         Caller caller, Guid id, int version, PolicyTerms terms, CancellationToken cancellationToken) =>
-        UpdateAsync(caller, id, version, policy => policy.Change(terms), cancellationToken);
+        UpdateAsync(caller, id, version, "ChangePolicy", policy => policy.Change(terms), cancellationToken);
 
     public Task<PolicyDetails?> ChangeStatusAsync(
         Caller caller, Guid id, int version, PolicyAction action, CancellationToken cancellationToken) =>
-        UpdateAsync(caller, id, version, policy =>
+        UpdateAsync(caller, id, version, $"{action}Policy", policy =>
         {
             switch (action)
             {
@@ -94,7 +96,7 @@ internal sealed class PolicyService(AppDbContext db, TimeProvider time) : IPolic
     };
 
     private async Task<PolicyDetails?> UpdateAsync(
-        Caller caller, Guid id, int version, Action<Policy> change, CancellationToken cancellationToken)
+        Caller caller, Guid id, int version, string auditAction, Action<Policy> change, CancellationToken cancellationToken)
     {
         var policy = await VisibleTo(caller).AsTracking().SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (policy is null)
@@ -108,6 +110,7 @@ internal sealed class PolicyService(AppDbContext db, TimeProvider time) : IPolic
         }
 
         change(policy);
+        audit.Add(auditAction, Subjects.Policy, id);
         try
         {
             // The UPDATE includes "WHERE Version = <the version read above>". If another request was

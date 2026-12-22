@@ -18,6 +18,10 @@ export type ClaimPage = Schemas['PagedResponseOfClaimResponse'];
 export type ClaimStatus = Schemas['ClaimStatus'];
 export type ClaimAction = Schemas['ClaimAction'];
 export type ClaimDocument = Schemas['ClaimDocumentResponse'];
+export type AuditEntry = Schemas['AuditEntry'];
+export type AuditPage = Schemas['PagedResponseOfAuditEntry'];
+export type AuditOutcome = Schemas['AuditOutcome'];
+export type ClaimsSummaryRow = Schemas['ClaimsSummaryRow'];
 export type RegisterRequest = Schemas['RegisterRequest'];
 
 export type Role = 'Customer' | 'Agent' | 'Adjuster' | 'Admin';

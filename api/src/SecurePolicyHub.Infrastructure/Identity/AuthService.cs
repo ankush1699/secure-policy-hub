@@ -4,8 +4,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
+using SecurePolicyHub.Application.Auditing;
 using SecurePolicyHub.Application.Auth;
 using SecurePolicyHub.Domain;
+using SecurePolicyHub.Infrastructure.Auditing;
+using SecurePolicyHub.Infrastructure.Database;
 
 namespace SecurePolicyHub.Infrastructure.Identity;
 
@@ -14,6 +17,7 @@ internal sealed class AuthService(
     UserManager<AppUser> users,
     IPasswordHasher<AppUser> hasher,
     AccessTokenIssuer accessTokens,
+    AuditLog audit,
     TimeProvider time,
     ILogger<AuthService> logger) : IAuthService
 {
@@ -44,13 +48,14 @@ internal sealed class AuthService(
                 return ToFailure(created);
             }
         }
-        catch (DbUpdateException exception) when (db.IsUniqueViolation(exception))
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
         {
             // Two registrations for one address at the same time: the unique index lets one through.
             return EmailTaken();
         }
 
         db.Customers.Add(Customer.For(user.Id));
+        audit.Add("Register", Subjects.User, user.Id);
         (await users.AddToRoleAsync(user, Roles.Customer)).ThrowIfFailed();
         await transaction.CommitAsync(cancellationToken);
         return RegistrationResult.Success;
@@ -73,10 +78,13 @@ internal sealed class AuthService(
         if (user is null || !attemptAllowed || !passwordMatches)
         {
             logger.LogWarning("Sign-in failed. Known user: {UserId}, locked: {Locked}", user?.Id, user is not null && !attemptAllowed);
+            audit.Add("SignIn", Subjects.User, user?.Id, attemptAllowed || user is null ? null : "Account locked", AuditOutcome.Denied);
+            await db.SaveChangesAsync(cancellationToken);
             return null;
         }
 
         await ClearFailedAttemptsAsync(user.Id, cancellationToken);
+        audit.Add("SignIn", Subjects.User, user.Id);
         return await StartSessionAsync(user, cancellationToken);
     }
 
@@ -108,6 +116,8 @@ internal sealed class AuthService(
         {
             // Two parties hold the same token and there is no way to tell which one is the thief.
             await RevokeAsync(session.Id, now, cancellationToken);
+            audit.Add("ReuseRefreshToken", Subjects.User, session.UserId, "Session ended", AuditOutcome.Denied);
+            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             logger.LogWarning("Refresh token used twice. Session {SessionId} of user {UserId} revoked", session.Id, session.UserId);
             return null;
@@ -122,14 +132,17 @@ internal sealed class AuthService(
     public async Task SignOutAsync(string refreshToken, CancellationToken cancellationToken)
     {
         var hash = Hash(refreshToken);
-        var sessionId = await db.RefreshTokens
+        var session = await db.RefreshTokens
             .Where(token => token.TokenHash == hash)
-            .Select(token => (Guid?)token.SessionId)
+            .Join(db.Sessions, token => token.SessionId, session => session.Id, (_, session) => session)
+            .AsNoTracking()
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (sessionId is { } id)
+        if (session is not null)
         {
-            await RevokeAsync(id, time.GetUtcNow(), cancellationToken);
+            await RevokeAsync(session.Id, time.GetUtcNow(), cancellationToken);
+            audit.Add("SignOut", Subjects.User, session.UserId);
+            await db.SaveChangesAsync(cancellationToken);
         }
     }
 

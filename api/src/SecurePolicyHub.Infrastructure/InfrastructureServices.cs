@@ -5,32 +5,44 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SecurePolicyHub.Application;
 using SecurePolicyHub.Application.Admin;
+using SecurePolicyHub.Application.Auditing;
 using SecurePolicyHub.Application.Auth;
 using SecurePolicyHub.Application.Claims;
 using SecurePolicyHub.Application.Policies;
+using SecurePolicyHub.Application.Reports;
+using SecurePolicyHub.Infrastructure.Auditing;
 using SecurePolicyHub.Infrastructure.Claims;
+using SecurePolicyHub.Infrastructure.Database;
 using SecurePolicyHub.Infrastructure.Identity;
 using SecurePolicyHub.Infrastructure.Policies;
+using SecurePolicyHub.Infrastructure.Reports;
 
 namespace SecurePolicyHub.Infrastructure;
 
 public static class InfrastructureServices
 {
-    public const string PostgresMigrationsAssembly = "SecurePolicyHub.Migrations.Postgres";
-
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
         // Configuration is read when a service is first built, not at startup, so tests can
         // replace it and the OpenAPI document can be generated without a database.
         services.AddDbContext<AppDbContext>((provider, options) =>
         {
-            var connectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Database")
+            var configuration = provider.GetRequiredService<IConfiguration>();
+            var connectionString = configuration.GetConnectionString("Database")
                 ?? throw new InvalidOperationException("ConnectionStrings:Database is not configured.");
 
-            options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsAssembly(PostgresMigrationsAssembly));
+            options.UseDatabase(configuration.Provider(), connectionString);
+            if (configuration.Provider() == DatabaseProvider.Postgres)
+            {
+                options.AddInterceptors(new RowSecurityInterceptor(provider.GetRequiredService<IRequestContext>()));
+            }
         });
 
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IRequestContext, NoRequest>();
+        services.AddScoped<AuditLog>();
+        services.AddScoped<IAuditLog>(provider => provider.GetRequiredService<AuditLog>());
+        services.AddScoped<IClaimsReport, ClaimsReport>();
         services.AddScoped<IDatabaseProbe, DatabaseProbe>();
 
         services.AddIdentityCore<AppUser>(options =>
@@ -62,5 +74,12 @@ public static class InfrastructureServices
         services.AddScoped<IClaimService, ClaimService>();
         services.AddSingleton<IDocumentStore, FileDocumentStore>();
         return services;
+    }
+
+    private sealed class NoRequest : IRequestContext
+    {
+        public Caller? Caller => null;
+
+        public string? CorrelationId => null;
     }
 }

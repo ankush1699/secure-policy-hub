@@ -239,3 +239,84 @@ The API's database role can insert decisions and document records but not change
 5. As the second adjuster, approve. The first one can now mark the claim as paid.
 
 Or run the whole journey in a browser: `cd web && npx playwright test claims`.
+
+## Phase 5: database depth
+
+**Built:** row-level security in PostgreSQL, an append-only audit log with a screen for administrators, a second database (SQL Server) with its own migrations and a stored procedure, a claims report, and one measured query improvement.
+
+### From screen to database and back: a customer asks for someone else's policy
+
+1. The request reaches `PoliciesController.Get` with a valid token of the wrong customer.
+2. EF Core opens a connection. `RowSecurityInterceptor.cs` first sends the caller's ID: `set_config('app.user_id', ...)`. This happens on every opening, because connections are reused.
+3. `PolicyService` asks only for the caller's own policies. That alone gives no result.
+4. PostgreSQL adds its own condition to every query on the table. If step 3 were forgotten, the result would still be empty.
+5. The controller answers `404`. Before the answer leaves, `DeniedAccessMiddleware.cs` writes an audit event with the user, the endpoint, the requested ID and the correlation ID.
+6. An administrator opens **Audit log** (`audit-page.ts`), filters by **Denied** and sees it.
+
+### The claims report
+
+`claims-report-page.ts` calls `GET /api/v1/reports/claims-summary`. `ClaimsReport.cs` runs the function `claims_summary` in PostgreSQL or the procedure `dbo.ClaimsSummary` in SQL Server. Both return totals per policy type. Administrators cannot open single claims, neither through the API nor through the database rules. In PostgreSQL the function runs with the owner's rights, checks the role itself, and hands out sums only.
+
+### Two databases
+
+| | PostgreSQL | SQL Server |
+|---|---|---|
+| Selected by | Default | `Database:Provider` = `SqlServer` |
+| Migrations | `Migrations.Postgres` | `Migrations.SqlServer` |
+| Roles created by | `postgres-roles.sh` | `sqlserver-roles.sql` |
+| Limited role for the API, append-only audit log | Yes | Yes |
+| Row-level security | Yes | No. The application's two checks are the only ones. |
+| Tests | All | All except those marked `Database=Postgres` |
+
+### Database
+
+| New | Contents |
+|---|---|
+| `AuditEvents` | Time, user ID, action, record type and ID, outcome, details, correlation ID. No names, addresses or tokens. |
+| `app_user_id()`, `app_user_has_role()` | Who is asking, and whether they have a role right now |
+| Policies on six tables | Which rows each user may read, add and change |
+| Triggers on `Claims` and `Policies` | Which columns each role may change |
+
+A business change and its audit event are saved in one transaction, so there is never one without the other.
+
+### Security decisions
+
+| Threat | Options | Choice | Code | Test |
+|---|---|---|---|---|
+| A developer forgets the ownership filter | Code review; global filters in EF Core; rules in the database | Rules in the database | `DatabaseDepth` migration | `Without_the_application_checks_the_database_still_hides_the_record` |
+| A pooled connection still carries the previous user | Reset on return; set on every opening | Set on every opening, also to "nobody" | `RowSecurityInterceptor.cs` | `A_pooled_connection_does_not_remember_the_previous_user` |
+| A mistake lets customers change their claim's status or their coverage | Row rules only; rules plus column checks | Rules per command, and triggers that compare old and new | `DatabaseDepth` migration | `A_customer_cannot_decide_or_improve_their_own_records` |
+| Someone covers their tracks | Trust the code; no `UPDATE` or `DELETE` permission | No permission | Grants in both migrations | `Evidence_cannot_be_changed_or_removed` |
+| Nobody notices someone trying IDs | Log in each controller; one central place | One central place for all `403` and `404` | `DeniedAccessMiddleware.cs` | `Asking_for_someone_elses_policy_leaves_a_trace` |
+| The audit log itself leaks personal data | Store names; store IDs | IDs. Names are looked up when an administrator reads the log. | `AuditEvent.cs` | `The_stored_log_contains_no_personal_data_or_secrets` |
+| A role was taken away, but the token still names it | Accept 10 minutes; ask the database | PostgreSQL reads the current role for these tables | `app_user_has_role` | `Losing_a_role_takes_effect_before_the_access_token_expires` |
+
+### What row-level security does not do
+
+It catches **mistakes in the application**: a forgotten filter, a wrong condition. It does **not** stop an attacker who can run any SQL on the API's connection. The API sets `app.user_id` itself, so that attacker can name any user, and the API's role may write `UserRoles`. What still holds against such an attacker is the grants: they cannot change tables, switch the rules off, or edit the audit log.
+
+### Try it
+
+```bash
+docker compose exec postgres psql -U policyhub policyhub
+```
+
+```sql
+-- Become a customer who has a policy, then switch to the API's limited role.
+SELECT set_config('app.user_id', c."UserId"::text, false)
+FROM "Policies" p JOIN "Customers" c ON c."Id" = p."CustomerId" WHERE p."Status" <> 'Draft' LIMIT 1;
+SET ROLE policyhub_app;
+SELECT "Number" FROM "Policies";                     -- only that customer's policies
+SELECT set_config('app.user_id', '', false);
+SELECT "Number" FROM "Policies";                     -- nothing
+DELETE FROM "AuditEvents";                           -- permission denied
+```
+
+SQL Server instead of PostgreSQL (on an ARM Mac it runs under emulation and is slow; Codespaces is faster):
+
+```bash
+docker compose down
+docker compose -f docker-compose.yml -f docker-compose.sqlserver.yml up --build --wait
+```
+
+The query improvement, with plans and numbers, is in [query-tuning.md](query-tuning.md).

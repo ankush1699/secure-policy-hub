@@ -80,8 +80,8 @@ public class BrokenAuthenticationTests(ApiFactory api) : IClassFixture<ApiFactor
         var user = await api.CreateUserAsync(Roles.Customer);
         var client = api.CreateClientWithoutCookies();
         var cookie = await client.LoginForCookieAsync(user);
-        await ApiFactory.SqlAsync(
-            api.OwnerConnectionString, """UPDATE "Sessions" SET "ExpiresAt" = now() - interval '1 second' WHERE "UserId" = $1""", user.Id);
+        await api.Database.SqlAsync(
+            api.Database.Owner, """UPDATE "Sessions" SET "ExpiresAt" = @p2 WHERE "UserId" = @p1""", user.Id, DateTimeOffset.UtcNow.AddSeconds(-1));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.RefreshAsync(cookie)).StatusCode);
     }
@@ -123,8 +123,8 @@ public class BrokenAuthenticationTests(ApiFactory api) : IClassFixture<ApiFactor
         var user = await api.CreateUserAsync(Roles.Customer);
         var cookie = await api.CreateClientWithoutCookies().LoginForCookieAsync(user);
 
-        var stored = (byte[]?)await ApiFactory.SqlAsync(api.OwnerConnectionString, """
-            SELECT t."TokenHash" FROM "RefreshTokens" t JOIN "Sessions" s ON s."Id" = t."SessionId" WHERE s."UserId" = $1
+        var stored = (byte[]?)await api.Database.SqlAsync(api.Database.Owner, """
+            SELECT t."TokenHash" FROM "RefreshTokens" t JOIN "Sessions" s ON s."Id" = t."SessionId" WHERE s."UserId" = @p1
             """, user.Id);
 
         Assert.Equal(SHA256.HashData(Encoding.UTF8.GetBytes(cookie)), stored);

@@ -47,6 +47,8 @@ public class RoleMatrixTests(ApiFactory api) : IClassFixture<ApiFactory>
         ["POST api/v1/claims/{id:guid}/documents"] = [Roles.Customer],
         ["GET api/v1/claims/{id:guid}/documents/{documentId:guid}"] = [Roles.Customer, Roles.Adjuster],
         ["GET api/v1/customers"] = [Roles.Agent],
+        ["GET api/v1/reports/claims-summary"] = [Roles.Admin],
+        ["GET api/v1/admin/audit-events"] = [Roles.Admin],
         ["GET api/v1/admin/customers"] = [Roles.Admin],
         ["PUT api/v1/admin/customers/{id:guid}/agent"] = [Roles.Admin],
         ["GET api/v1/admin/users"] = [Roles.Admin],

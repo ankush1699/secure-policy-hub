@@ -2,10 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using SecurePolicyHub.Application;
 using SecurePolicyHub.Application.Admin;
 using SecurePolicyHub.Domain;
+using SecurePolicyHub.Infrastructure.Auditing;
 
 namespace SecurePolicyHub.Infrastructure.Policies;
 
-internal sealed class CustomerAdministration(AppDbContext db) : ICustomerAdministration
+internal sealed class CustomerAdministration(AppDbContext db, AuditLog audit) : ICustomerAdministration
 {
     public async Task<PagedResult<CustomerAssignment>> ListAsync(PageRequest page, CancellationToken cancellationToken)
     {
@@ -36,6 +37,7 @@ internal sealed class CustomerAdministration(AppDbContext db) : ICustomerAdminis
         }
 
         customer.AssignTo(agentId);
+        audit.Add("AssignAgent", Subjects.Customer, customerId, $"Agent {agentId}");
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

@@ -25,6 +25,14 @@ Then, for phase 3:
 15. `api/src/SecurePolicyHub.Api/Controllers/PoliciesController.cs` and `Security/PolicyAccess.cs`.
 16. `api/tests/SecurePolicyHub.SecurityTests/BrokenObjectLevelAuthorizationTests.cs`: the attack this phase is about.
 
+Then, for phase 4:
+
+17. `api/src/SecurePolicyHub.Domain/Claims/Claim.cs`: the state machine and the two-person rule.
+18. `api/src/SecurePolicyHub.Infrastructure/Claims/ClaimService.cs`: `SubmitAsync` and `ReserveCoverageAsync`, slowly.
+19. `api/src/SecurePolicyHub.Application/Claims/DocumentCheck.cs`: what counts as a PDF.
+20. `api/tests/SecurePolicyHub.SecurityTests/BusinessFlowTests.cs`: the races.
+21. `web/src/app/features/claims/claim-detail-page.ts`: buttons that come from the API.
+
 ## If you know Spring Boot
 
 | Spring Boot | ASP.NET Core | Where |
@@ -42,7 +50,7 @@ Then, for phase 3:
 | `oauth2ResourceServer().jwt()` | `AddJwtBearer` | `JwtBearerSetup.cs` |
 | `@PreAuthorize("hasRole('ADMIN')")` | `[Authorize(AccessPolicies.Admin)]` | `AdminUsersController.cs` |
 | `.anyRequest().denyAll()` | `FallbackPolicy` | `AccessPolicies.cs` |
-| `@ControllerAdvice` | `IExceptionHandler` | `RuleViolationHandler.cs` |
+| `@ControllerAdvice` | `IExceptionHandler` | `DomainErrorHandler.cs` |
 | `@Transactional` | `BeginTransactionAsync`, or one `SaveChangesAsync` | `AuthService.cs` |
 | `@Modifying @Query("update ...")` | `ExecuteUpdateAsync` | `AuthService.cs` |
 | Flyway | EF Core migrations, run by our `Migrator` | `Migrations.Postgres` |
@@ -54,6 +62,9 @@ Then, for phase 3:
 | `Pageable` | `PageRequest` (our own record) | `Application/Paging.cs` |
 | `BigDecimal` | `decimal`, a built-in number type | `Policy.cs` |
 | `@Transactional(isolation = SERIALIZABLE)` | `BeginTransactionAsync(IsolationLevel.Serializable)` | `UserAdministration.cs` |
+| `MultipartFile` | `IFormFile` | `ClaimsController.cs` |
+| `@RequestHeader("Idempotency-Key")` | `[FromHeader(Name = "Idempotency-Key")]` | `ClaimsController.cs` |
+| `@EntityGraph`, `JOIN FETCH` | `Include`, with `AsSingleQuery` or `AsSplitQuery` | `ClaimService.cs` |
 | Maven parent POM | `Directory.Build.props`, `Directory.Packages.props` | `api/` |
 
 Service lifetimes differ from Spring's default singleton. **Singleton** lives as long as the app, **scoped** for one request, **transient** for each use. `DbContext` is scoped, because it tracks the changes of one unit of work and is not thread-safe.
@@ -111,3 +122,21 @@ Service lifetimes differ from Spring's default singleton. **Singleton** lives as
 **Why is the last-administrator check in a serializable transaction?** Each of two requests sees two administrators and removes a different one. Neither changes a row the other changed, so a normal transaction notices nothing. This is called write skew. In serializable mode the database detects it and cancels one.
 
 **Why are the rules in the domain class and not in the controller?** Every path to a status change goes through the same method. The setters are private, so forgetting the rule does not compile.
+
+### Phase 4: claims
+
+**How do you stop parallel claims from exceeding the coverage?** The policy row keeps a running total. One `UPDATE` raises it with the condition `total + amount <= limit`. The database locks the row, so the second request waits and then checks the new total. Adding up the claims first and inserting afterwards would let both pass.
+
+**What is idempotency?** Doing something twice has the same effect as doing it once. If the answer to "file this claim" is lost, the client cannot know whether it worked. It sends the same key again and gets the same claim back.
+
+**Why store a hash of the request with the key?** If the same key arrives with another amount, something is wrong. Returning the first claim silently would hide it.
+
+**Two requests with the same key arrive at the same instant. What happens?** Both see that the key is new and both insert. The unique index lets one through. The other catches the violation, reads the winner's claim and returns that.
+
+**How is the two-person rule enforced?** In three places: the domain class refuses a second approval by the same person, the version number lets only one of several parallel requests save, and a unique index on claim and adjuster would stop anything that got past both.
+
+**You load a claim and its approvals. Why in one statement?** A test found this one. With two statements, another request can commit in between, so the claim is from before and the approvals from after. The version check still prevented a wrong save, but the caller got a misleading error. One statement sees one moment.
+
+**Why not check the `Content-Type` of an upload?** The sender chooses it, like the file name. The first bytes are harder to fake and still be useful. They are not proof either, which is why files are only ever downloaded and why a real system adds a virus scanner.
+
+**Why does the API send the list of possible actions?** Otherwise the rules exist twice, in C# and in TypeScript, and drift apart. The list is only for the screen. The API checks every step again.

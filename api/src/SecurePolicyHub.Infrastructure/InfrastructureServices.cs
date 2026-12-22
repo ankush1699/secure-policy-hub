@@ -6,7 +6,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SecurePolicyHub.Application;
 using SecurePolicyHub.Application.Admin;
 using SecurePolicyHub.Application.Auth;
+using SecurePolicyHub.Application.Claims;
 using SecurePolicyHub.Application.Policies;
+using SecurePolicyHub.Infrastructure.Claims;
 using SecurePolicyHub.Infrastructure.Identity;
 using SecurePolicyHub.Infrastructure.Policies;
 
@@ -57,6 +59,8 @@ public static class InfrastructureServices
         services.AddScoped<IUserAdministration, UserAdministration>();
         services.AddScoped<ICustomerAdministration, CustomerAdministration>();
         services.AddScoped<IPolicyService, PolicyService>();
+        services.AddScoped<IClaimService, ClaimService>();
+        services.AddSingleton<IDocumentStore, FileDocumentStore>();
         return services;
     }
 }

@@ -27,6 +27,12 @@ Only controls that exist today are listed. Tests are in `api/tests/SecurePolicyH
 | Two people overwrite each other's edit | A version number in every change; the slower one gets `409` | `Policy.Version`, `PolicyService.UpdateAsync` | `PolicyEndpointTests.Of_many_simultaneous_edits_exactly_one_wins` (integration) |
 | Skipping a step, such as activating a draft | Status changes only through methods that check the current status | `Policy.cs` | `PolicyTests.Each_action_works_from_one_status_only` (unit) |
 | Nobody left who can administer the system | The last administrator cannot be removed, checked in a serializable transaction | `UserAdministration.ChangeRoleAsync` | `LastAdminTests` |
+| Approving a large claim alone (API6) | Above $10,000 two different adjusters must approve. A unique index backs the rule. | `Claim.cs`, `ClaimTables.cs` | `BusinessFlowTests.One_adjuster_cannot_approve_a_large_claim_alone`, `Parallel_approvals_by_one_adjuster_count_once` |
+| Deciding your own claim | Adjusters never see claims they filed as customers | `ClaimService.VisibleTo`, `ClaimAccess.cs` | `BusinessFlowTests.An_adjuster_cannot_handle_a_claim_...`, `ClaimAccessTests` (unit) |
+| Parallel claims exceed the coverage (API6) | Check and booking are one `UPDATE`; a `CHECK` constraint backs it | `ClaimService.ReserveCoverageAsync`, `PolicyTables.cs` | `BusinessFlowTests.Parallel_claims_cannot_exceed_the_coverage` |
+| One claim filed twice | `Idempotency-Key`, unique per customer. Another body with the same key is refused. | `ClaimService.SubmitAsync` | `BusinessFlowTests.Sending_one_claim_many_times_...`, `A_key_cannot_be_reused_for_another_claim` |
+| Malicious upload | Type decided by the first bytes, 5 MB and 10 files at most, random storage name, download only | `DocumentCheck.cs`, `FileDocumentStore.cs` | `MaliciousUploadTests` |
+| Stored cross-site scripting | Angular shows user text as text; Content Security Policy as a second layer | `claim-detail-page.ts`, `nginx.conf` | `web/e2e/claims.spec.ts` |
 | Secrets or personal data in logs | Logs hold IDs only | `AuthService.cs` | `BrokenAuthenticationTests.Logs_contain_no_password_token_or_email` |
 | Attacker controls the API's database connection | The API's role cannot change tables, roles or migration history | `postgres-roles.sh`, grants in each migration | `DatabaseRoleTests` |
 | Known vulnerable packages | The build fails on a vulnerable NuGet package, indirect ones included | `Directory.Packages.props` | The build itself |
@@ -45,4 +51,8 @@ CodeQL and GitHub secret scanning are free for public repositories. On a private
 - **Anyone can lock an account for 15 minutes** by failing five times on purpose. Existing sessions keep working.
 - **Rate limits are counted in memory**, per API instance. Several instances would need a shared store.
 - **Passwords are not compared with lists of leaked ones.**
+- **Uploaded files are not scanned for viruses.** The check proves that a file starts like a PDF or image, not that it is harmless. A real system would pass each file to a scanner before anyone can open it.
+- **Two approvals do not stop two people who plan it together.**
+- **A claim waits if its reviewer leaves.** Nobody can take over a claim from another adjuster yet.
+- **Paying only records the fact.** There is no connection to a payment system.
 - **Old sessions are not deleted yet.** They are unusable, but the rows stay.

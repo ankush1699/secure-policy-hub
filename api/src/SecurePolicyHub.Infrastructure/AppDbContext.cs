@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SecurePolicyHub.Application.Auth;
 using SecurePolicyHub.Domain;
+using SecurePolicyHub.Domain.Claims;
 using SecurePolicyHub.Domain.Policies;
 using SecurePolicyHub.Infrastructure.Identity;
 
@@ -16,6 +17,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Policy> Policies => Set<Policy>();
+    public DbSet<Claim> Claims => Set<Claim>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

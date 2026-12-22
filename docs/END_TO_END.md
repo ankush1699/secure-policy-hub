@@ -126,7 +126,7 @@ dotnet test api/tests/SecurePolicyHub.SecurityTests
 | Customer | See their own policies, once they are quoted |
 | Agent | Create, edit, quote, activate and cancel policies of the customers assigned to them |
 | Admin | Assign agents to customers. Cannot open policies. |
-| Adjuster | Nothing yet |
+| Adjuster | Nothing here. Their work is in phase 4. |
 
 A policy moves `Draft → Quoted → Active → Cancelled`. An active policy counts as `Expired` after its end date. That is calculated when it is read, so no nightly job can fail to run.
 
@@ -168,3 +168,74 @@ Money is `numeric(18,2)`, so there are no rounding surprises. Policy numbers are
 2. Sign in as the agent, create a policy and send the quote.
 3. Sign in as the customer in a private window and open the policy. Copy its address.
 4. Register a third person and paste the address: "This record does not exist, or you do not have access to it."
+
+## Phase 4: claims
+
+**Built:** filing claims, review and approval by adjusters, documents, and protection against requests that arrive at the same moment.
+
+| Role | Can |
+|---|---|
+| Customer | File a claim on their own policy, follow it, add documents until it is decided |
+| Adjuster | See new claims, take one over, approve, reject, record the payment |
+| Agent, Admin | Nothing |
+
+A claim moves `Submitted → UnderReview → Approved → Paid`, or from `UnderReview` to `Rejected`. The adjuster who takes a claim decides first. Above $10,000 a second adjuster has to approve too.
+
+An adjuster sees new claims, claims they worked on, and claims that wait for a second approval. They never see a claim they filed themselves as a customer.
+
+### From screen to database and back: filing a claim
+
+1. `web/src/app/features/claims/claim-form-page.ts` creates one random key when the form opens. It sends the key as the `Idempotency-Key` header with every attempt.
+2. `ClaimsController.Submit` allows customers only and checks the shape of the input.
+3. `ClaimService.SubmitAsync` looks for the policy among the customer's own. If it is not there, the answer is `404`.
+4. If this customer already used the key, the stored fingerprint of the first request decides. Same content: they get the first claim back. Other content: `422`.
+5. `Claim.Submit` in the domain layer checks amount and date.
+6. In one transaction, the claim is inserted and the policy's `ClaimedAmount` is raised. The `UPDATE` matches only if the policy is active, the date fits and enough coverage is left. If no row matches, everything is undone and the customer reads why.
+7. The screen opens the new claim.
+
+### A large claim, step by step
+
+1. The first adjuster presses **Start review**. `ClaimsController.Review` loads the claim, `ClaimAccessHandler` checks it again, and `Claim.StartReview` moves it on.
+2. They press **Approve**. `Claim.Approve` records who approved. The amount is above the limit, so the status stays `UnderReview`.
+3. The API answers with the list of actions this person can still take. It is empty now, so `claim-detail-page.ts` shows no buttons.
+4. A second adjuster finds the claim in their list and approves or rejects it.
+5. After the last approval, the first adjuster records the payment. The money itself moves outside this system.
+
+### Documents
+
+The upload goes to `ClaimsController.AddDocument`. `DocumentCheck.cs` reads the first bytes and accepts only PDF, PNG and JPEG with a matching file name. `FileDocumentStore.cs` writes the file under a random name into the `documents` volume, which nginx does not serve. The database keeps the original name for display. Downloads pass the same ownership checks as the claim.
+
+### Database
+
+| Table | Contents |
+|---|---|
+| `Claims` | Number, policy, customer, amount, status, adjuster, idempotency key, fingerprint of the request, version |
+| `ClaimApprovals` | One row per decision: who, what, when, reason. One per adjuster and claim. |
+| `ClaimDocuments` | Display name, detected type, size, random storage name |
+| `Policies.ClaimedAmount` | New column: the total of all claims that were not rejected |
+
+The API's database role can insert decisions and document records but not change or delete them.
+
+### Security decisions
+
+| Threat | Options | Choice | Code | Test |
+|---|---|---|---|---|
+| One dishonest adjuster approves a large claim | Trust; report afterwards; two people | Two people, checked in the domain and by a unique index | `Claim.Approve`, `ClaimTables.cs` | `One_adjuster_cannot_approve_a_large_claim_alone`, `Parallel_approvals_by_one_adjuster_count_once` |
+| An adjuster decides their own claim | Trust; hide it | Hidden by the query, refused by the handler | `ClaimService.VisibleTo`, `ClaimAccess.cs` | `An_adjuster_cannot_handle_a_claim_from_their_own_time_as_a_customer` |
+| Parallel claims exceed the coverage | Add up, then insert; lock the policy; one conditional `UPDATE` | One conditional `UPDATE`, plus a `CHECK` in the table | `ClaimService.ReserveCoverageAsync` | `Parallel_claims_cannot_exceed_the_coverage` |
+| A lost answer or a double click files a claim twice | Disable the button; idempotency key | A key per customer with a unique index | `ClaimService.SubmitAsync` | `Sending_one_claim_many_times_in_parallel_creates_it_once` |
+| A key is reused with other content | Ignore the difference; refuse | Refuse, by comparing fingerprints | `ClaimService.FindEarlierAsync` | `A_key_cannot_be_reused_for_another_claim` |
+| A program is uploaded as `invoice.pdf` | Trust the name; trust the content type; read the content | Read the first bytes and compare with the name | `DocumentCheck.cs` | `A_disguised_file_is_refused_and_not_stored` |
+| The file name leads outside the directory | Clean the name; do not use it | The name is never used as a path | `FileDocumentStore.cs` | `A_path_in_the_name_does_not_leave_the_directory` |
+| An uploaded file runs as a page on our address | Show it in the browser; download only | Download only, with the type we detected | `ClaimsController.GetDocument` | `A_document_can_be_uploaded_and_downloaded_unchanged` |
+| A script hidden in the description runs for the adjuster | Clean the text; show it as text | Angular shows it as text, and the Content Security Policy blocks inline code | `claim-detail-page.ts`, `nginx.conf` | `claims.spec.ts` |
+
+### Try it
+
+1. Register four people. As the administrator, make one an Agent and two Adjusters, and assign the agent to the fourth.
+2. As the agent, create a policy with a coverage of 50,000, send the quote and activate it.
+3. As the customer, open the policy and file a claim of 20,000. Upload a PDF. Then rename a text file to `.pdf` and try that one.
+4. As the first adjuster, start the review and approve. The buttons disappear.
+5. As the second adjuster, approve. The first one can now mark the claim as paid.
+
+Or run the whole journey in a browser: `cd web && npx playwright test claims`.

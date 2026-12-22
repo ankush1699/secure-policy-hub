@@ -31,7 +31,7 @@ public class PolicyAccessTests
         var user = new ClaimsPrincipal(new ClaimsIdentity([new("sub", userId.ToString()), new("role", role)], "test"));
         var policy = new PolicyDetails(
             Guid.NewGuid(), "POL-1", new CustomerSummary(Guid.NewGuid(), "Ann"), status,
-            new PolicyTerms(PolicyType.Home, 1, 1, default, default), 1, Owner, Agent);
+            new PolicyTerms(PolicyType.Home, 1, 1, default, default), 1, 1, Owner, Agent);
 
         Assert.Equal(mayView, await SucceedsAsync(PolicyAccess.View));
         Assert.Equal(mayManage, await SucceedsAsync(PolicyAccess.Manage));

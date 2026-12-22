@@ -40,10 +40,12 @@ services:
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Run scripts/init-env.sh first}
       Cors__AllowedOrigins__0: http://localhost:8081
       Cors__AllowedOrigins__1: ${CODESPACE_ORIGIN:-}
+      Documents__Directory: /data/documents
       Proxy__TrustedNetwork: 172.16.0.0/12
       RateLimits__Credentials: ${CREDENTIAL_ATTEMPTS_PER_MINUTE:-10}
     depends_on:
       migrate: { condition: service_completed_successfully }
+    volumes: [documents:/data/documents]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -63,3 +65,4 @@ services:
 
 volumes:
   postgres-data:
+  documents:

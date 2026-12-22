@@ -46,7 +46,7 @@ const NEXT_STEPS: Partial<Record<PolicyStatus, { step: Step; label: string }>> =
             <dt>Premium</dt>
             <dd>{{ current.premium | currency }}</dd>
             <dt>Coverage</dt>
-            <dd>{{ current.coverageLimit | currency }}</dd>
+            <dd>{{ current.coverageLimit | currency }} ({{ current.remainingCoverage | currency }} left)</dd>
             <dt>Period</dt>
             <dd>{{ current.startDate | date }} to {{ current.endDate | date }}</dd>
           </dl>
@@ -71,6 +71,10 @@ const NEXT_STEPS: Partial<Record<PolicyStatus, { step: Step; label: string }>> =
               <a matButton [routerLink]="['/policies', current.id, 'edit']">Edit</a>
             }
           </mat-card-actions>
+        } @else if (canClaim()) {
+          <mat-card-actions>
+            <a matButton="filled" [routerLink]="['/policies', current.id, 'claim']">File a claim</a>
+          </mat-card-actions>
         }
       </mat-card>
     }
@@ -89,6 +93,12 @@ export class PolicyDetailPage {
   );
   private readonly user = inject(AuthService).user;
   protected readonly isAgent = computed(() => this.user()?.role === 'Agent');
+  protected readonly canClaim = computed(
+    () =>
+      this.user()?.role === 'Customer' &&
+      this.policy.hasValue() &&
+      ['Active', 'Expired'].includes(this.policy.value().status),
+  );
   private readonly http = inject(HttpClient);
 
   protected take(step: Step, policy: Policy): void {

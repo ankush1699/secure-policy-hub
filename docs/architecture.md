@@ -7,6 +7,7 @@ flowchart LR
   B[Browser] -->|port 8081| W[web: nginx + Angular files]
   W -->|/api| A[api: ASP.NET Core, port 8080]
   A -->|policyhub_app| P[(PostgreSQL)]
+  A --> V[(documents volume)]
   M[migrate: runs once and exits] -->|policyhub_owner| P
 ```
 
@@ -88,6 +89,22 @@ flowchart LR
   H -->|no| N
   H -->|yes| O[Domain rules, then save if the version still matches]
 ```
+
+The same two checks protect claims, with `ClaimService.VisibleTo` and `ClaimAccessHandler`.
+
+## Life of a claim
+
+```mermaid
+stateDiagram-v2
+  [*] --> Submitted: customer files, coverage is reserved
+  Submitted --> UnderReview: an adjuster takes it
+  UnderReview --> UnderReview: first approval above $10,000
+  UnderReview --> Approved: last approval needed
+  UnderReview --> Rejected: coverage is released
+  Approved --> Paid
+```
+
+`Claim.cs` holds these rules. Documents are stored in a volume that only the API can reach, their descriptions in PostgreSQL.
 
 ## Database changes
 

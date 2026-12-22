@@ -55,6 +55,7 @@ public sealed record PolicyDetails(
     CustomerSummary Customer,
     PolicyStatus Status,
     PolicyTerms Terms,
+    decimal RemainingCoverage,
     int Version,
     Guid OwnerUserId,
     Guid? AgentUserId);

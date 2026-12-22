@@ -1,3 +1,5 @@
+using static SecurePolicyHub.Domain.Rules;
+
 namespace SecurePolicyHub.Domain.Policies;
 
 public enum PolicyType
@@ -35,6 +37,10 @@ public sealed class Policy
     public PolicyStatus Status { get; private set; } = PolicyStatus.Draft;
     public decimal Premium { get; private set; }
     public decimal CoverageLimit { get; private set; }
+
+    /// <summary>Sum of all claims that were not rejected. Changed only by the claim service, in single atomic updates.</summary>
+    public decimal ClaimedAmount { get; private init; }
+
     public DateOnly StartDate { get; private set; }
     public DateOnly EndDate { get; private set; }
     public DateTimeOffset CreatedAt { get; private init; }
@@ -51,6 +57,19 @@ public sealed class Policy
 
     public PolicyStatus StatusOn(DateOnly today) =>
         Status == PolicyStatus.Active && EndDate < today ? PolicyStatus.Expired : Status;
+
+    /// <summary>The reason to show when a claim could not be booked on this policy.</summary>
+    public string WhyNotCovered(decimal amount, DateOnly incidentDate)
+    {
+        if (Status != PolicyStatus.Active)
+        {
+            return "Claims are possible only on a policy that is or was active.";
+        }
+
+        return incidentDate < StartDate || incidentDate > EndDate
+            ? "The incident is outside the policy period."
+            : $"The amount is above the remaining coverage of {CoverageLimit - ClaimedAmount:0.00}.";
+    }
 
     public void Change(PolicyTerms terms)
     {
@@ -96,15 +115,5 @@ public sealed class Policy
     {
         Status = status;
         Version++;
-    }
-
-    private static bool HasCents(decimal amount) => decimal.Round(amount, 2) == amount;
-
-    private static void Require(bool condition, string message)
-    {
-        if (!condition)
-        {
-            throw new RuleViolationException(message);
-        }
     }
 }

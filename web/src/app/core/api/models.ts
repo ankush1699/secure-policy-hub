@@ -13,10 +13,16 @@ export type PolicyType = Schemas['PolicyType'];
 export type Customer = Schemas['CustomerResponse'];
 export type CustomerAssignment = Schemas['CustomerAssignmentResponse'];
 export type CustomerAssignmentPage = Schemas['PagedResponseOfCustomerAssignmentResponse'];
+export type Claim = Schemas['ClaimResponse'];
+export type ClaimPage = Schemas['PagedResponseOfClaimResponse'];
+export type ClaimStatus = Schemas['ClaimStatus'];
+export type ClaimAction = Schemas['ClaimAction'];
+export type ClaimDocument = Schemas['ClaimDocumentResponse'];
 export type RegisterRequest = Schemas['RegisterRequest'];
 
 export type Role = 'Customer' | 'Agent' | 'Adjuster' | 'Admin';
 export const ROLES: readonly Role[] = ['Customer', 'Agent', 'Adjuster', 'Admin'];
 
 export const POLICY_STATUSES: readonly PolicyStatus[] = ['Draft', 'Quoted', 'Active', 'Cancelled', 'Expired'];
+export const CLAIM_STATUSES: readonly ClaimStatus[] = ['Submitted', 'UnderReview', 'Approved', 'Rejected', 'Paid'];
 export const POLICY_TYPES: readonly PolicyType[] = ['Home', 'Auto', 'Travel', 'Liability'];

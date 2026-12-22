@@ -29,9 +29,11 @@ public sealed class AdminUsersController(IUserAdministration users) : Controller
     [HttpGet]
     [ProducesResponseType<PagedResponse<UserResponse>>(StatusCodes.Status200OK, "application/json")]
     public async Task<ActionResult<PagedResponse<UserResponse>>> List(
-        [FromQuery] PageQuery query, CancellationToken cancellationToken)
+        [FromQuery] PageQuery query,
+        [FromQuery, AllowedValues(null, Roles.Customer, Roles.Agent, Roles.Adjuster, Roles.Admin)] string? role,
+        CancellationToken cancellationToken)
     {
-        var result = await users.ListAsync(query.ToRequest(), cancellationToken);
+        var result = await users.ListAsync(role, query.ToRequest(), cancellationToken);
         return new PagedResponse<UserResponse>(
             [.. result.Items.Select(UserResponse.From)], result.Page, result.PageSize, result.TotalCount);
     }
@@ -40,6 +42,7 @@ public sealed class AdminUsersController(IUserAdministration users) : Controller
     [HttpPut("{id:guid}/role")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity, "application/problem+json")]
     public async Task<IActionResult> ChangeRole(Guid id, ChangeRoleRequest request, CancellationToken cancellationToken) =>
         await users.ChangeRoleAsync(User.Id(), id, request.Role, cancellationToken) ? NoContent() : NotFound();

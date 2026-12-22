@@ -27,15 +27,21 @@ builder.Services.AddControllers(options => options.AllowEmptyInputInBodyModelBin
         // A field the endpoint does not know, such as "role" on registration, is an error.
         options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
         options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
         options.AllowInputFormatterExceptionMessages = false;
     });
 
-// The OpenAPI document describes numbers according to these options, not the controllers' own.
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
+// The OpenAPI document describes numbers and enums according to these options, not the controllers' own.
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
+});
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.ConfigureOptions<JwtBearerSetup>();
 builder.Services.AddAuthorization(AccessPolicies.Configure);
+builder.Services.AddSingleton<IAuthorizationHandler, PolicyAccessHandler>();
 builder.Services.AddSingleton(provider =>
     provider.GetRequiredService<IConfiguration>().GetSection("RateLimits").Get<RateLimitSettings>() ?? new RateLimitSettings());
 builder.Services.AddRateLimiter(RateLimits.Configure);
@@ -45,7 +51,7 @@ builder.Services.AddOpenApi("v1", options => options
     .AddOperationTransformer<BearerTokenDocumentation>());
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
 
-builder.Services.AddExceptionHandler<RuleViolationHandler>();
+builder.Services.AddExceptionHandler<DomainErrorHandler>();
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
     context.ProblemDetails.Extensions["correlationId"] = context.HttpContext.TraceIdentifier);
 

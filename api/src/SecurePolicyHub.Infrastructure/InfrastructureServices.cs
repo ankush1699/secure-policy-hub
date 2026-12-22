@@ -6,7 +6,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SecurePolicyHub.Application;
 using SecurePolicyHub.Application.Admin;
 using SecurePolicyHub.Application.Auth;
+using SecurePolicyHub.Application.Policies;
 using SecurePolicyHub.Infrastructure.Identity;
+using SecurePolicyHub.Infrastructure.Policies;
 
 namespace SecurePolicyHub.Infrastructure;
 
@@ -53,6 +55,8 @@ public static class InfrastructureServices
         services.AddSingleton<AccessTokenIssuer>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserAdministration, UserAdministration>();
+        services.AddScoped<ICustomerAdministration, CustomerAdministration>();
+        services.AddScoped<IPolicyService, PolicyService>();
         return services;
     }
 }

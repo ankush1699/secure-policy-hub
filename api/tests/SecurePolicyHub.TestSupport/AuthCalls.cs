@@ -12,7 +12,7 @@ public static class AuthCalls
         api.CreateClient(new() { HandleCookies = false, BaseAddress = new Uri("https://localhost") });
 
     public static Task<HttpResponseMessage> LoginAsync(this HttpClient client, string email, string password) =>
-        client.PostAsJsonAsync("/api/v1/auth/login", new SignInRequest(email, password));
+        client.PostJsonAsync("/api/v1/auth/login", new SignInRequest(email, password));
 
     public static async Task<string> LoginForCookieAsync(this HttpClient client, TestUser user) =>
         (await client.LoginAsync(user.Email, TestUser.Password)).EnsureSuccessStatusCode().RefreshCookie()!;

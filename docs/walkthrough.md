@@ -18,6 +18,13 @@ Then, for phase 2:
 11. `api/tests/SecurePolicyHub.SecurityTests/`: `BrokenAuthenticationTests`, `ForgedTokenTests`, `RoleMatrixTests`.
 12. `api/src/SecurePolicyHub.Migrator/` and `api/database/postgres-roles.sh`: who may change the schema.
 
+Then, for phase 3:
+
+13. `api/src/SecurePolicyHub.Domain/Policies/Policy.cs`: the rules, in plain C#.
+14. `api/src/SecurePolicyHub.Infrastructure/Policies/PolicyService.cs`: start with `VisibleTo`, then `UpdateAsync`.
+15. `api/src/SecurePolicyHub.Api/Controllers/PoliciesController.cs` and `Security/PolicyAccess.cs`.
+16. `api/tests/SecurePolicyHub.SecurityTests/BrokenObjectLevelAuthorizationTests.cs`: the attack this phase is about.
+
 ## If you know Spring Boot
 
 | Spring Boot | ASP.NET Core | Where |
@@ -41,6 +48,12 @@ Then, for phase 2:
 | Flyway | EF Core migrations, run by our `Migrator` | `Migrations.Postgres` |
 | Bean Validation `@NotBlank`, `@Size` | Data annotations `[Required]`, `[StringLength]` | `AuthController.cs` |
 | Java `record` | C# `record` | Request and response types |
+| `@Version` (optimistic locking) | `IsConcurrencyToken()` | `PolicyTables.cs` |
+| `@PostAuthorize`, `PermissionEvaluator` | `AuthorizationHandler<TRequirement, TResource>` | `PolicyAccess.cs` |
+| JPA Specification, Querydsl | LINQ on `IQueryable` | `PolicyService.cs` |
+| `Pageable` | `PageRequest` (our own record) | `Application/Paging.cs` |
+| `BigDecimal` | `decimal`, a built-in number type | `Policy.cs` |
+| `@Transactional(isolation = SERIALIZABLE)` | `BeginTransactionAsync(IsolationLevel.Serializable)` | `UserAdministration.cs` |
 | Maven parent POM | `Directory.Build.props`, `Directory.Packages.props` | `api/` |
 
 Service lifetimes differ from Spring's default singleton. **Singleton** lives as long as the app, **scoped** for one request, **transient** for each use. `DbContext` is scoped, because it tracks the changes of one unit of work and is not thread-safe.
@@ -80,3 +93,21 @@ Service lifetimes differ from Spring's default singleton. **Singleton** lives as
 **Do Angular guards add security?** No. They keep users away from screens that would not work. Anyone can edit code in their own browser. The role matrix test calls the API directly for that reason.
 
 **Why does the API not migrate the database at startup?** It would need permission to change tables all day long for something that happens once per release. Several instances would also race to do it.
+
+### Phase 3: policies
+
+**What is BOLA?** Broken object level authorization, also called IDOR: you are signed in, you change the ID in the address, and you see someone else's record. It is first in the OWASP API list, because a role check does not notice it. "Is a customer" is true for the attacker too.
+
+**Why check twice?** The query is limited to the caller's records, and a handler checks the loaded record again. If someone later writes a query without the limit, the handler still refuses. Phase 5 adds a third layer inside the database.
+
+**Why `404` and not `403`?** `403` would confirm that the record exists.
+
+**What is `IQueryable`?** A query that has not run yet. `VisibleTo(caller)` returns one, and filters, sorting and paging are added to it. EF Core turns the whole thing into a single SQL statement when the result is read.
+
+**How can sorting be injected?** A column name cannot be a SQL parameter, so people build the `ORDER BY` from text. Here the caller chooses a value of an enum, and the code maps it to a property. Anything else is `400`.
+
+**Optimistic or pessimistic locking?** Optimistic: nobody waits, and the rare loser gets `409` and reloads. A lock would block everyone while one person has a form open.
+
+**Why is the last-administrator check in a serializable transaction?** Each of two requests sees two administrators and removes a different one. Neither changes a row the other changed, so a normal transaction notices nothing. This is called write skew. In serializable mode the database detects it and cancels one.
+
+**Why are the rules in the domain class and not in the controller?** Every path to a status change goes through the same method. The setters are private, so forgetting the rule does not compile.

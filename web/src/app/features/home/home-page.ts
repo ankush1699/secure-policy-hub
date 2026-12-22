@@ -13,6 +13,24 @@ interface Task {
 }
 
 const TASKS: readonly Task[] = [
+  {
+    title: 'Policies',
+    text: 'See your policies and what they cover.',
+    link: '/policies',
+    roles: ['Customer'],
+  },
+  {
+    title: 'Policies',
+    text: 'Quote, activate and cancel policies for your customers.',
+    link: '/policies',
+    roles: ['Agent'],
+  },
+  {
+    title: 'Customers',
+    text: 'Choose which agent looks after which customer.',
+    link: '/admin/customers',
+    roles: ['Admin'],
+  },
   { title: 'Users', text: 'See all accounts and change roles.', link: '/admin/users', roles: ['Admin'] },
   {
     title: 'System status',

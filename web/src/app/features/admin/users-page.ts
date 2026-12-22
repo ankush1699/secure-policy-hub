@@ -8,6 +8,7 @@ import { MatTableModule } from '@angular/material/table';
 import { describeError } from '../../core/api/errors';
 import { ROLES, User, UserPage } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
+import { latestValue } from '../../shared/latest-value';
 
 @Component({
   selector: 'app-users-page',
@@ -17,14 +18,16 @@ import { AuthService } from '../../core/auth/auth.service';
     <h1>Users</h1>
     <p class="muted">A changed role takes effect at the next sign-in. The user is signed out everywhere.</p>
     <p class="notice" aria-live="polite">{{ notice() }}</p>
-    @if (users.isLoading()) {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading users" />
-    }
+    <div class="progress">
+      @if (users.isLoading()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Loading users" />
+      }
+    </div>
     @if (users.error()) {
       <p class="error" role="alert">{{ describe(users.error()) }}</p>
-    } @else if (users.hasValue()) {
+    } @else if (latest(); as current) {
       <div class="table">
-        <table mat-table [dataSource]="users.value().items">
+        <table mat-table [dataSource]="current.items">
           <ng-container matColumnDef="name">
             <th mat-header-cell *matHeaderCellDef>Name</th>
             <td mat-cell *matCellDef="let user">{{ user.fullName }}</td>
@@ -59,7 +62,7 @@ import { AuthService } from '../../core/auth/auth.service';
       </div>
       <mat-paginator
         aria-label="Pages of users"
-        [length]="users.value().totalCount"
+        [length]="current.totalCount"
         [pageIndex]="page() - 1"
         [pageSize]="pageSize"
         [hidePageSize]="true"
@@ -80,6 +83,7 @@ export class UsersPage {
     url: '/api/v1/admin/users',
     params: { page: this.page(), pageSize: this.pageSize },
   }));
+  protected readonly latest = latestValue(this.users);
   private readonly http = inject(HttpClient);
 
   protected show(event: PageEvent): void {

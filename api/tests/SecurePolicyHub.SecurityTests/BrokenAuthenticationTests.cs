@@ -191,7 +191,7 @@ public class BrokenAuthenticationTests(ApiFactory api) : IClassFixture<ApiFactor
         var email = $"wannabe-{Guid.NewGuid():N}@example.test";
         var client = api.CreateClient();
 
-        var response = await client.PostAsJsonAsync("/api/v1/auth/register",
+        var response = await client.PostJsonAsync("/api/v1/auth/register",
             new { email, password = TestUser.Password, fullName = "Wanda Wannabe", role = Roles.Admin });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

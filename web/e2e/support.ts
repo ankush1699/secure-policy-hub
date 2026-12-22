@@ -15,16 +15,32 @@ export async function register(page: Page, fullName: string, email = newEmail())
   return email;
 }
 
-export async function signIn(page: Page, email: string, password = PASSWORD): Promise<void> {
+export async function fillLogin(page: Page, email: string, password = PASSWORD): Promise<void> {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+export async function signIn(page: Page, email: string): Promise<void> {
+  await fillLogin(page, email);
   await expect(page.getByRole('heading', { name: /^Welcome/ })).toBeVisible();
 }
 
-export async function signInAsAdmin(page: Page): Promise<void> {
-  await signIn(page, process.env['FIRST_ADMIN_EMAIL'] ?? '', process.env['FIRST_ADMIN_PASSWORD'] ?? '');
+/** One of the ten codes from admin-setup.ts. Each works once, so every use needs its own number. */
+export function adminCode(number: number): string {
+  const code = process.env['ADMIN_RECOVERY_CODES']?.split(' ')[number];
+  if (!code) {
+    throw new Error(`There is no recovery code number ${number}.`);
+  }
+  return code;
+}
+
+export async function signInAsAdmin(page: Page, codeNumber: number): Promise<void> {
+  await fillLogin(page, process.env['FIRST_ADMIN_EMAIL'] ?? '', process.env['FIRST_ADMIN_PASSWORD'] ?? '');
+  await page.getByRole('textbox', { name: 'Code' }).fill(adminCode(codeNumber));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: /^Welcome/ })).toBeVisible();
 }
 
 /** A page in its own browser profile, for a second person. */
@@ -47,10 +63,16 @@ async function findInList(page: Page, name: string) {
   return control;
 }
 
-export async function setRole(page: Page, fullName: string, role: string): Promise<void> {
+export async function setRole(
+  page: Page,
+  fullName: string,
+  role: string,
+  confirm: () => Promise<void> = () => Promise.resolve(),
+): Promise<void> {
   await page.goto('/admin/users');
   await (await findInList(page, `Role of ${fullName}`)).click();
   await page.getByRole('option', { name: role }).click();
+  await confirm();
   await expect(page.getByText(`${fullName} now has the role ${role}.`)).toBeVisible();
 }
 

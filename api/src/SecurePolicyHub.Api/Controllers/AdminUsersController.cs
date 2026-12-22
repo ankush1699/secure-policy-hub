@@ -40,7 +40,9 @@ public sealed class AdminUsersController(IUserAdministration users) : Controller
 
     /// <summary>Changes a user's role and signs them out everywhere.</summary>
     [HttpPut("{id:guid}/role")]
+    [Authorize(AccessPolicies.AdminWithRecentMfa)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity, "application/problem+json")]

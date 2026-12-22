@@ -50,6 +50,8 @@ builder.Services.ConfigureOptions<JwtBearerSetup>();
 builder.Services.AddAuthorization(AccessPolicies.Configure);
 builder.Services.AddSingleton<IAuthorizationHandler, PolicyAccessHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, ClaimAccessHandler>();
+builder.Services.AddSingleton<IAuthorizationHandler, SecondFactorHandler>();
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, SecondFactorAnswer>();
 builder.Services.AddSingleton(provider =>
     provider.GetRequiredService<IConfiguration>().GetSection("RateLimits").Get<RateLimitSettings>() ?? new RateLimitSettings());
 builder.Services.AddRateLimiter(RateLimits.Configure);
@@ -87,6 +89,7 @@ var app = builder.Build();
 if (System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
 {
     app.Services.GetRequiredService<JwtSigningKey>();
+    app.Services.GetRequiredService<MfaSecretProtector>();
 }
 
 // Order matters: each request passes through these from top to bottom.

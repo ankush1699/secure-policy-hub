@@ -10,6 +10,7 @@ How the system works today, phase by phase. Only finished work is described.
 | `api` | ASP.NET Core | 8080 | The Docker network |
 | `migrate` | A program that updates the schema, then exits | None | Nowhere |
 | `postgres` | PostgreSQL 18 | 5432 | The Docker network |
+| `sqlserver` | SQL Server 2022, only with `docker-compose.sqlserver.yml` | 1433 | The Docker network |
 
 Compose starts them in order: PostgreSQL must be healthy, then `migrate` must succeed, then the API starts, and `web` counts as healthy only when it can reach the API.
 
@@ -93,7 +94,7 @@ Two database roles: `policyhub_owner` creates tables, `policyhub_app` reads and 
 | Stolen refresh token | Long-lived token; rotation; rotation with reuse detection | Rotation with reuse detection. The second use ends the session. | `AuthService.RefreshAsync` | `Replaying_a_used_refresh_token_ends_the_whole_session` |
 | Two refreshes at the same instant | Check, then update; one conditional `UPDATE` | One conditional `UPDATE`. The database picks a single winner. | `AuthService.RefreshAsync` | `Parallel_use_of_one_refresh_token_succeeds_at_most_once_and_leaves_no_live_token` |
 | Forged token | Shared secret (HS256); key pair (ES256) | Key pair, with algorithm and token type fixed | `JwtBearerSetup.cs` | `ForgedTokenTests` |
-| Parallel password guesses beat the lockout | Count failures afterwards; count attempts first | Count first, clear on success | `AuthService.ReserveAttemptAsync` | `Parallel_guesses_cannot_get_past_the_lockout` |
+| Parallel password guesses beat the lockout | Count failures afterwards; count attempts first | Count first, clear on success | `PasswordCheck.ReserveAttemptAsync` | `Parallel_guesses_cannot_get_past_the_lockout` |
 | Login reveals who has an account | Helpful messages; one message | One message and equal hashing work | `AuthService.SignInAsync` | `An_unknown_user_a_wrong_password_and_a_locked_account_look_the_same` |
 | Another site triggers a refresh | `SameSite` alone; CSRF token; `SameSite` plus `Origin` | `SameSite=Strict` plus an exact `Origin` | `RequireTrustedOriginAttribute.cs` | `Another_website_cannot_use_the_refresh_cookie` |
 | New endpoint left open by mistake | Open by default; signed-in by default; closed by default | Closed to everybody until it names a policy | `AccessPolicies.cs` | `RoleMatrixTests` |
@@ -111,7 +112,7 @@ Create an account at <http://localhost:8081>. In the browser's developer tools:
 - **Application → Cookies** shows `__Secure-refresh` marked `HttpOnly`. `document.cookie` in the console is empty.
 - **Network**, then reload the page: one call to `/auth/refresh` restores the session.
 
-Then sign in as the administrator (`grep FIRST_ADMIN .env`) and change the new user's role. The attacks run with:
+Then sign in as the administrator (`grep FIRST_ADMIN .env`), set up two-step sign-in as the page asks, and change the new user's role. The attacks run with:
 
 ```bash
 dotnet test api/tests/SecurePolicyHub.SecurityTests
@@ -320,3 +321,70 @@ docker compose -f docker-compose.yml -f docker-compose.sqlserver.yml up --build 
 ```
 
 The query improvement, with plans and numbers, is in [query-tuning.md](query-tuning.md).
+
+## Phase 6: hardening
+
+**Built:** two-step sign-in with an authenticator app and recovery codes, required for administrators; a [threat model](threat-model.md); a scan of the container images; a weekly ZAP scan. Accessibility checks with axe have run in the browser tests since phase 2 and cover the new screens too.
+
+### From screen to database and back: signing in with a second step
+
+1. `login-page.ts` sends email and password as before. `PasswordCheck.cs` checks them.
+2. The account has a row in `MfaSettings`, so `AuthService.SignInAsync` starts no session. The answer is `202` with a **challenge**: a signed note that says "this user's password was right", valid for five minutes.
+3. The page shows the second step. The user types the six digits from their app, or a recovery code.
+4. `POST /api/v1/auth/login/mfa` carries the challenge and the code. `MfaChallenges.cs` checks the note.
+5. `MfaService.VerifyAsync` counts the attempt first, then compares the code. Six digits go to `Totp.cs`, sixteen characters are looked up among the recovery codes.
+6. The code is marked as used in one `UPDATE` that matches only if it was unused.
+7. Now the session starts. It remembers when the second step happened (`Sessions.MfaAt`), and each access token carries that time as `mfa_at`.
+
+### Turning it on
+
+`security-page.ts` asks for the password, shows a QR code and asks for a first code. Only a correct code turns it on, so nobody is locked out by a failed scan. Then it shows ten recovery codes, once. All other sessions of the user end.
+
+### What administrators notice
+
+- Without a second factor, every administration endpoint answers `403` with the code `mfa_required`, and the web app leads to the setup page.
+- Changing a role needs a code from the last 15 minutes. If it is older, a dialog asks for a new one and then repeats the request.
+
+### Database
+
+| New | Contents |
+|---|---|
+| `MfaSettings` | The encrypted secret, when it was enabled, the last used time step, failures and lock |
+| `RecoveryCodes` | SHA-256 hashes, and when each one was used |
+| `Sessions.MfaAt` | When the second step last happened in this session |
+
+### Security decisions
+
+| Threat | Options | Choice | Code | Test |
+|---|---|---|---|---|
+| A stolen administrator password | Recommend a second factor; require it | Require it, as part of the `Admin` policy | `SecondFactor.cs`, `AccessPolicies.cs` | `An_administrator_without_a_second_factor_can_only_set_one_up` |
+| The challenge is used as an access token, or the other way round | Trust the client; mark each token | Different type and audience | `MfaChallenges.cs` | `A_correct_password_alone_gives_no_session`, `Only_a_real_challenge_is_accepted` |
+| Someone sees a code and uses it again | Accept it for its 30 seconds; accept it once | Once | `MfaService.UseAuthenticatorCodeAsync` | `A_code_works_once_even_in_parallel` |
+| Guessing the six digits | Share the password's failure count; separate count | Separate. Otherwise a correct password would reset it. | `MfaService.ReserveAttemptAsync` | `Entering_the_password_again_does_not_allow_more_guesses` |
+| Stolen database | Plain secret; hash; encryption | AES-256-GCM with a key outside the database. A hash would not work, because the secret is needed to calculate codes. | `MfaSecretProtector` | `A_stored_secret_is_encrypted_and_bound_to_its_user` |
+| An open browser at an empty desk | Trust the session; ask again | Ask again for role changes | `AdminWithRecentMfa` | `Changing_a_role_needs_a_recent_code` |
+| A stolen session sets up its own second factor | Allow it; ask for the password | Ask for the password | `MfaService.BeginSetupAsync` | `Setup_needs_the_password_and_cannot_replace_an_active_factor` |
+| Lost phone | Help desk; recovery codes | Ten codes, each works once | `MfaService.UseRecoveryCodeAsync` | `A_recovery_code_works_once_and_is_stored_as_a_hash` |
+
+### Scans
+
+| Scan | When | Fails on |
+|---|---|---|
+| Grype, all three images | Weekly, and when a Dockerfile or package list changes | High and critical vulnerabilities that already have a fix |
+| ZAP baseline | Same | Any warning not listed in `.github/zap-rules.tsv` |
+
+The first run found two real things. The ready-made unprivileged nginx image was two months old and had critical vulnerabilities, so `web/Dockerfile` now starts from the official image, installs updates and removes the need for root itself. And three headers that isolate the page from other sites were missing, so `web/nginx.conf` now sends them. The rules file explains each warning that is ignored.
+
+ZAP looks at the public pages and their headers. It does not sign in and does not attack. The attacks are in `SecurityTests`.
+
+### Try it
+
+1. Sign in as the administrator and follow the link to set up two-step sign-in.
+2. Sign out and in again. Enter the code, then try to use the same code a second time.
+3. Look at what is stored:
+
+```bash
+docker compose exec postgres psql -U policyhub policyhub -c 'SELECT "EnabledAt", "LastUsedStep", "FailedAttempts", length("ProtectedSecret") FROM "MfaSettings"'
+```
+
+The browser tests set up the administrator's second factor themselves and keep the secret in `web/.e2e-admin.json`, which Git ignores. If you have already set it up by hand, run them against an empty database.

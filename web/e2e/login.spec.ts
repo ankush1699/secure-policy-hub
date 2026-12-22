@@ -49,7 +49,7 @@ test('an administrator changes a role', async ({ page, browser }) => {
   const name = `Aaron ${crypto.randomUUID().slice(0, 8)}`;
   await register(await newPage(browser), name);
 
-  await signInAsAdmin(page);
+  await signInAsAdmin(page, 1);
   await setRole(page, name, 'Agent');
   await expectAccessible(page);
 });

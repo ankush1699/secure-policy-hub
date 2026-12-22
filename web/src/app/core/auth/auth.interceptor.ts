@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, of, switchMap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 
-const WITHOUT_TOKEN = /^\/api\/v1\/auth\/(login|register|refresh|logout)$/;
+const WITHOUT_TOKEN = /^\/api\/v1\/auth\/(login|login\/mfa|register|refresh|logout)$/;
 
 /** Adds the access token to calls to our own API and renews it once when it has expired. */
 export const authInterceptor: HttpInterceptorFn = (request, next) => {

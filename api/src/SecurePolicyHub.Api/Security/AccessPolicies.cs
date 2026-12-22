@@ -12,7 +12,14 @@ internal static class AccessPolicies
     public const string Adjuster = nameof(Adjuster);
     public const string CustomerOrAgent = nameof(CustomerOrAgent);
     public const string CustomerOrAdjuster = nameof(CustomerOrAdjuster);
+
+    /// <summary>Includes the second factor. An administrator without one can only set it up.</summary>
     public const string Admin = nameof(Admin);
+
+    /// <summary>For the most powerful actions: a stolen, unlocked browser is not enough.</summary>
+    public const string AdminWithRecentMfa = nameof(AdminWithRecentMfa);
+
+    private static readonly TimeSpan Recent = TimeSpan.FromMinutes(15);
 
     public static void Configure(AuthorizationOptions options)
     {
@@ -22,7 +29,8 @@ internal static class AccessPolicies
         options.AddPolicy(CustomerOrAdjuster, policy => policy.RequireRole(Roles.Customer, Roles.Adjuster));
         options.AddPolicy(Agent, policy => policy.RequireRole(Roles.Agent));
         options.AddPolicy(CustomerOrAgent, policy => policy.RequireRole(Roles.Customer, Roles.Agent));
-        options.AddPolicy(Admin, policy => policy.RequireRole(Roles.Admin));
+        options.AddPolicy(Admin, policy => policy.RequireRole(Roles.Admin).AddRequirements(new SecondFactor(null)));
+        options.AddPolicy(AdminWithRecentMfa, policy => policy.RequireRole(Roles.Admin).AddRequirements(new SecondFactor(Recent)));
 
         // Forgetting to choose a policy closes the endpoint instead of opening it.
         options.FallbackPolicy = new AuthorizationPolicyBuilder()

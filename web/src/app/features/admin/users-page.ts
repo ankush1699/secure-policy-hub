@@ -1,13 +1,15 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
-import { describeError } from '../../core/api/errors';
+import { describeError, needsMfa } from '../../core/api/errors';
 import { ROLES, User, UserPage } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
+import { ConfirmDialog } from '../../shared/confirm-dialog';
 import { latestValue } from '../../shared/latest-value';
 
 @Component({
@@ -85,6 +87,7 @@ export class UsersPage {
   }));
   protected readonly latest = latestValue(this.users);
   private readonly http = inject(HttpClient);
+  private readonly dialog = inject(MatDialog);
 
   protected show(event: PageEvent): void {
     this.page.set(event.pageIndex + 1);
@@ -97,9 +100,27 @@ export class UsersPage {
         this.users.reload();
       },
       error: (error: unknown) => {
+        if (needsMfa(error)) {
+          this.confirmFirst(user, role);
+          return;
+        }
         this.notice.set(describeError(error));
         this.users.reload();
       },
     });
+  }
+
+  private confirmFirst(user: User, role: string): void {
+    this.dialog
+      .open<ConfirmDialog, string, boolean>(ConfirmDialog, { data: `Give ${user.fullName} the role ${role}?` })
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed) {
+          this.changeRole(user, role);
+        } else {
+          this.notice.set('Nothing was changed.');
+          this.users.reload();
+        }
+      });
   }
 }

@@ -12,6 +12,9 @@ public sealed class Session
     public required DateTimeOffset ExpiresAt { get; init; }
     public DateTimeOffset? RevokedAt { get; private set; }
 
+    /// <summary>When the second factor was last proven in this session.</summary>
+    public DateTimeOffset? MfaAt { get; init; }
+
     public bool IsActive(DateTimeOffset now) => RevokedAt is null && now < ExpiresAt;
 }
 

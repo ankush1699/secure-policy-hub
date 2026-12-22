@@ -15,7 +15,7 @@ export function describeError(error: unknown): string {
     case 401:
       return problem?.title ?? 'Sign in again.';
     case 403:
-      return 'You do not have access to this.';
+      return needsMfa(error) ? 'Confirm this with your authenticator app.' : 'You do not have access to this.';
     case 404:
       return 'This record does not exist, or you do not have access to it.';
     case 409:
@@ -29,6 +29,11 @@ export function describeError(error: unknown): string {
     default:
       return 'Something went wrong on the server. Try again in a moment.';
   }
+}
+
+/** True when the API would accept the same request after a fresh code from the authenticator app. */
+export function needsMfa(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && (error.error as { code?: string } | null)?.code === 'mfa_required';
 }
 
 /** Puts the API's validation messages next to the matching fields. */

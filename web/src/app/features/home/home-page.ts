@@ -57,6 +57,12 @@ const TASKS: readonly Task[] = [
     roles: ['Admin'],
   },
   {
+    title: 'Sign-in security',
+    text: 'Protect your account with an authenticator app.',
+    link: '/security',
+    roles: ['Customer', 'Agent', 'Adjuster', 'Admin'],
+  },
+  {
     title: 'System status',
     text: 'Check that the API and the database respond.',
     link: '/status',
@@ -71,6 +77,11 @@ const TASKS: readonly Task[] = [
   template: `
     <h1>Welcome, {{ user()?.fullName }}</h1>
     <p class="muted">You are signed in as {{ user()?.email }}. Role: {{ user()?.role }}.</p>
+    @if (user()?.role === 'Admin' && !mfaEnabled()) {
+      <p class="notice" role="status">
+        Administrators need two-step sign-in. <a routerLink="/security">Set it up</a> to open the administration pages.
+      </p>
+    }
     <div class="cards">
       @for (task of tasks(); track task.link) {
         <mat-card appearance="outlined">
@@ -95,6 +106,8 @@ const TASKS: readonly Task[] = [
   `,
 })
 export class HomePage {
-  protected readonly user = inject(AuthService).user;
+  private readonly auth = inject(AuthService);
+  protected readonly user = this.auth.user;
+  protected readonly mfaEnabled = this.auth.mfaEnabled;
   protected readonly tasks = computed(() => TASKS.filter((task) => task.roles.includes(this.user()?.role as Role)));
 }

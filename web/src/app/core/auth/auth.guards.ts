@@ -16,5 +16,11 @@ export const signedOutGuard: CanActivateFn = () =>
 
 export const roleGuard =
   (...roles: Role[]): CanActivateFn =>
-  () =>
-    roles.includes(inject(AuthService).user()?.role as Role) ? true : inject(Router).createUrlTree(['/']);
+  () => {
+    const auth = inject(AuthService);
+    const role = auth.user()?.role as Role;
+    if (!roles.includes(role)) {
+      return inject(Router).createUrlTree(['/']);
+    }
+    return role !== 'Admin' || auth.mfaEnabled() ? true : inject(Router).createUrlTree(['/security']);
+  };

@@ -1,0 +1,4 @@
+# Rules for the weekly ZAP scan. Every other warning fails it. Columns are separated by tabs.
+10109	IGNORE	(Only says that the page is a JavaScript application)
+10049	IGNORE	(These are the public pages and icons. They hold no personal data, so caching them is fine.)
+10110	IGNORE	(Names inside the Angular framework. Our own code may not use them, which the linter checks.)

@@ -3,6 +3,9 @@ import { components } from './schema';
 type Schemas = components['schemas'];
 
 export type Session = Schemas['SessionResponse'];
+export type MfaChallenge = Schemas['MfaChallengeResponse'];
+export type MfaSetup = Schemas['MfaSetup'];
+export type RecoveryCodes = Schemas['RecoveryCodesResponse'];
 export type User = Schemas['UserResponse'];
 export type UserPage = Schemas['PagedResponseOfUserResponse'];
 export type Policy = Schemas['PolicyResponse'];

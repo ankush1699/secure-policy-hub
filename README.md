@@ -1,5 +1,39 @@
 # SecurePolicyHub
 
-A full-stack insurance policy and claims platform built with ASP.NET Core, Angular, PostgreSQL and SQL Server.
+An insurance policy and claims platform built with ASP.NET Core, Angular and PostgreSQL. Its security claims are backed by automated tests that attempt the attack.
 
-Work in progress. See [PLAN.md](PLAN.md) for the design and build order.
+The project is built in phases. [PLAN.md](PLAN.md) has the full design; [docs/END_TO_END.md](docs/END_TO_END.md) describes what works today.
+
+## Run it
+
+You need Docker, or nothing at all if you use GitHub Codespaces (**Code → Codespaces → Create codespace**).
+
+```bash
+./scripts/init-env.sh
+docker compose up --build --wait
+```
+
+Open <http://localhost:8081>. Stop with `docker compose down`.
+
+## Develop
+
+Requires the .NET 10 SDK and Node 24. Codespaces has both.
+
+| Task | Command |
+|---|---|
+| Build the API | `dotnet build api/SecurePolicyHub.slnx` |
+| Run all API tests (needs Docker) | `dotnet test api/SecurePolicyHub.slnx` |
+| Run only the attack tests | `dotnet test api/tests/SecurePolicyHub.SecurityTests` |
+| Install web packages | `npm --prefix web ci` |
+| Lint, test, build the web app | `npm --prefix web run lint`, `npm --prefix web test`, `npm --prefix web run build` |
+| Regenerate the Angular API types | build the API, then `npm --prefix web run generate:api` |
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [End to end](docs/END_TO_END.md) | How each phase works, from screen to database, with the security decisions |
+| [Architecture](docs/architecture.md) | Diagrams of the containers, layers and request path |
+| [Security controls](docs/security-controls.md) | Each risk, the code that stops it and the test that attacks it |
+| [Walkthrough](docs/walkthrough.md) | Reading order, Spring Boot comparisons, interview questions |
+| [Decisions](docs/adr/) | One record per major decision |

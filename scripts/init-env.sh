@@ -23,6 +23,9 @@ add SQLSERVER_SA_PASSWORD "Aa1-$(openssl rand -hex 24)"
 add JWT_SIGNING_KEY "$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
   | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n')"
 
+# Encrypts the authenticator secrets in the database.
+add MFA_ENCRYPTION_KEY "$(openssl rand -base64 32)"
+
 add FIRST_ADMIN_EMAIL "admin@example.test"
 add FIRST_ADMIN_PASSWORD "$(openssl rand -hex 12)"
 

@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import {
   Observable,
   catchError,
@@ -14,36 +14,47 @@ import {
   tap,
   throwError,
 } from 'rxjs';
-import { RegisterRequest, Session, User } from '../api/models';
+import { MfaChallenge, MfaSetup, RecoveryCodes, RegisterRequest, Session } from '../api/models';
 
 /**
- * Holds the signed-in user. The access token lives only in this object, so it is gone after a page
+ * Holds the current session. The access token lives only in this object, so it is gone after a page
  * reload. The refresh cookie, which scripts cannot read, then provides a new one.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly window = inject(DOCUMENT).defaultView;
-  private readonly currentUser = signal<User | null>(null);
+  private readonly session = signal<Session | null>(null);
   private readonly otherTabs = this.connectTabs();
-  private accessToken: string | null = null;
   private refreshInProgress: Observable<boolean> | null = null;
 
-  readonly user = this.currentUser.asReadonly();
+  readonly user = computed(() => this.session()?.user ?? null);
+  readonly mfaEnabled = computed(() => this.session()?.mfaEnabled ?? false);
 
   get token(): string | null {
-    return this.accessToken;
+    return this.session()?.accessToken ?? null;
   }
 
-  login(email: string, password: string): Observable<void> {
-    return this.http.post<Session>('/api/v1/auth/login', { email, password }).pipe(
-      tap((session) => this.accept(session)),
-      tap(() => this.otherTabs?.postMessage('changed')),
-      map(() => undefined),
+  /** Emits null when the user is signed in, or a challenge that needs a code from the authenticator app. */
+  login(email: string, password: string): Observable<string | null> {
+    return this.http.post<Session | MfaChallenge>('/api/v1/auth/login', { email, password }).pipe(
+      map((answer) => {
+        if ('challenge' in answer) {
+          return answer.challenge;
+        }
+        this.start(answer);
+        return null;
+      }),
     );
   }
 
-  register(request: RegisterRequest): Observable<void> {
+  completeLogin(challenge: string, code: string): Observable<void> {
+    return this.http
+      .post<Session>('/api/v1/auth/login/mfa', { challenge, code })
+      .pipe(map((session) => this.start(session)));
+  }
+
+  register(request: RegisterRequest): Observable<string | null> {
     return this.http
       .post('/api/v1/auth/register', request)
       .pipe(switchMap(() => this.login(request.email, request.password)));
@@ -55,7 +66,7 @@ export class AuthService {
    */
   refresh(): Observable<boolean> {
     this.refreshInProgress ??= defer(() => from(this.refreshAlone())).pipe(
-      tap((session) => this.accept(session)),
+      tap((session) => this.session.set(session)),
       map(() => true),
       catchError((error: unknown) => {
         if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403)) {
@@ -80,14 +91,45 @@ export class AuthService {
     );
   }
 
-  private accept(session: Session): void {
-    this.accessToken = session.accessToken;
-    this.currentUser.set(session.user);
+  beginMfaSetup(password: string): Observable<MfaSetup> {
+    return this.http.post<MfaSetup>('/api/v1/auth/mfa/setup', { password });
+  }
+
+  /** Emits the recovery codes, which the server shows only this once. */
+  enableMfa(code: string): Observable<string[]> {
+    return this.http.post<RecoveryCodes>('/api/v1/auth/mfa/enable', { code }).pipe(
+      // The new access token says that a second factor was used. If fetching it fails, the codes still matter.
+      switchMap(({ recoveryCodes }) =>
+        this.refresh().pipe(
+          catchError(() => of(false)),
+          map(() => recoveryCodes),
+        ),
+      ),
+    );
+  }
+
+  replaceRecoveryCodes(code: string): Observable<string[]> {
+    return this.http
+      .post<RecoveryCodes>('/api/v1/auth/mfa/recovery-codes', { code })
+      .pipe(map(({ recoveryCodes }) => recoveryCodes));
+  }
+
+  disableMfa(code: string): Observable<boolean> {
+    return this.http.post('/api/v1/auth/mfa/disable', { code }).pipe(switchMap(() => this.refresh()));
+  }
+
+  /** Proves the second factor again, for actions that need a recent proof. */
+  confirmMfa(code: string): Observable<boolean> {
+    return this.http.post('/api/v1/auth/mfa/confirm', { code }).pipe(switchMap(() => this.refresh()));
+  }
+
+  private start(session: Session): void {
+    this.session.set(session);
+    this.otherTabs?.postMessage('changed');
   }
 
   private clear(): void {
-    this.accessToken = null;
-    this.currentUser.set(null);
+    this.session.set(null);
   }
 
   /** Browser tabs share the cookie, so they take turns: each one then sees the newest cookie. */

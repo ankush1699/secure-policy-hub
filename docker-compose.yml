@@ -38,6 +38,7 @@ services:
     environment:
       ConnectionStrings__Database: Host=postgres;Database=policyhub;Username=policyhub_app;Password=${APP_DB_PASSWORD};GSS Encryption Mode=Disable
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Run scripts/init-env.sh first}
+      Mfa__EncryptionKey: ${MFA_ENCRYPTION_KEY:?Run scripts/init-env.sh first}
       Cors__AllowedOrigins__0: http://localhost:8081
       Cors__AllowedOrigins__1: ${CODESPACE_ORIGIN:-}
       Documents__Directory: /data/documents

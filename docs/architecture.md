@@ -64,6 +64,11 @@ sequenceDiagram
   A->>S: SignInAsync
   S->>D: count the attempt, unless locked
   S->>S: verify the password hash
+  opt the account has a second factor
+    A-->>B: 202 with a challenge, valid for 5 minutes
+    B->>A: POST /auth/login/mfa with challenge and code
+    S->>D: count the attempt, then mark the code used
+  end
   S->>D: insert Session and RefreshToken (hash only)
   A-->>B: access token in the body, refresh token in a cookie
   Note over B: 10 minutes later a call returns 401

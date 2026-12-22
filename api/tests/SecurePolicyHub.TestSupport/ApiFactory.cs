@@ -1,9 +1,11 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -19,6 +21,9 @@ namespace SecurePolicyHub.TestSupport;
 public sealed record TestUser(Guid Id, string Email, string Role)
 {
     public const string Password = "correct horse battery staple";
+
+    /// <summary>The authenticator secret of every administrator that CreateUserAsync makes.</summary>
+    public static readonly byte[] MfaSecret = "12345678901234567890"u8.ToArray();
 }
 
 /// <summary>
@@ -35,6 +40,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>The key this API signs with. Tests use it to forge tokens that are wrong in one single way.</summary>
     public ECDsa SigningKey { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    public MfaOptions MfaKey { get; } = new() { EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) };
 
     public CapturedLogs Logs { get; } = new();
 
@@ -74,11 +81,22 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         Assert.True((await users.CreateAsync(user, TestUser.Password)).Succeeded);
         Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         if (role == Roles.Customer)
         {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.Customers.Add(Customer.For(user.Id));
             await db.SaveChangesAsync();
+        }
+
+        // Administrators can do nothing without a second factor.
+        if (role == Roles.Admin)
+        {
+            DateTimeOffset? now = DateTimeOffset.UtcNow;
+            var secret = new MfaSecretProtector(MfaKey).Protect(user.Id, TestUser.MfaSecret);
+            db.MfaSettings.Add(new MfaSettings { UserId = user.Id, ProtectedSecret = secret });
+            await db.SaveChangesAsync();
+            await db.MfaSettings.Where(mfa => mfa.UserId == user.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(mfa => mfa.EnabledAt, now));
         }
 
         return new TestUser(user.Id, email, role);
@@ -88,7 +106,14 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<HttpClient> SignInAsync(TestUser user)
     {
         var client = CreateClient();
-        var response = await client.PostJsonAsync("/api/v1/auth/login", new SignInRequest(user.Email, TestUser.Password));
+        var response = await client.LoginAsync(user.Email, TestUser.Password);
+        if (response.StatusCode == HttpStatusCode.Accepted)
+        {
+            // A code works once per 30 seconds. Tests sign the same user in faster than that.
+            await Database.SqlAsync(Database.Owner, """UPDATE "MfaSettings" SET "LastUsedStep" = 0 WHERE "UserId" = @p1""", user.Id);
+            response = await client.CompleteLoginAsync(await response.ChallengeAsync(), MfaCalls.Code(TestUser.MfaSecret));
+        }
+
         response.EnsureSuccessStatusCode();
         var session = await response.Content.ReadFromJsonAsync<SessionResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.AccessToken);
@@ -116,7 +141,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Database:Provider", Database.Provider.ToString());
         builder.UseSetting("Cors:AllowedOrigins:0", AllowedOrigin);
         builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(SigningKey.ExportPkcs8PrivateKey()));
-
+        builder.UseSetting("Mfa:EncryptionKey", MfaKey.EncryptionKey);
         builder.UseSetting("Documents:Directory", DocumentsDirectory);
 
         // All tests share one address. RateLimitTests lowers these again.

@@ -8,7 +8,7 @@ test('an agent creates a policy and the customer sees it once it is quoted', asy
   await register(customer, `Cora ${tag}`);
   const agentEmail = await register(agent, `Alan ${tag}`);
 
-  await signInAsAdmin(page);
+  await signInAsAdmin(page, 2);
   await setRole(page, `Alan ${tag}`, 'Agent');
   await assignAgent(page, `Cora ${tag}`, `Alan ${tag}`);
   await expectAccessible(page);

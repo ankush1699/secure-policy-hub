@@ -21,6 +21,8 @@ To sign in as the administrator, look up the generated password:
 grep FIRST_ADMIN .env
 ```
 
+Administrators need two-step sign-in: the app asks you to scan a QR code with an authenticator app first.
+
 Stop with `docker compose down`. Add `-v` to delete the data as well.
 
 **Coming from the phase 1 version?** The database roles are created only with a new data directory. Run `docker compose down -v` once, then the two commands above.
@@ -52,6 +54,7 @@ Requires the .NET 10 SDK and Node 24. Codespaces has both.
 | [End to end](docs/END_TO_END.md) | How each phase works, from screen to database, with the security decisions |
 | [Architecture](docs/architecture.md) | Diagrams of the containers, layers and request path |
 | [Security controls](docs/security-controls.md) | Each risk, the code that stops it and the test that attacks it |
+| [Threat model](docs/threat-model.md) | What could go wrong, what is done about it, what is left |
 | [Walkthrough](docs/walkthrough.md) | Reading order, Spring Boot comparisons, interview questions |
 | [Query tuning](docs/query-tuning.md) | One slow query, with plans before and after |
 | [Decisions](docs/adr/) | One record per major decision |

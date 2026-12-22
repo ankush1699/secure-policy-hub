@@ -30,6 +30,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/home/home-page').then((m) => m.HomePage),
       },
       {
+        path: 'security',
+        title: 'Sign-in security | SecurePolicyHub',
+        loadComponent: () => import('./features/account/security-page').then((m) => m.SecurityPage),
+      },
+      {
         path: 'policies',
         canActivate: [roleGuard('Customer', 'Agent')],
         children: [

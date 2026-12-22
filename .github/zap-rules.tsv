@@ -1,0 +1,2 @@
+# Rules for the weekly ZAP scan. Every other warning fails it. Columns are separated by tabs.
+10109	IGNORE	(Only says that the page is a JavaScript application)

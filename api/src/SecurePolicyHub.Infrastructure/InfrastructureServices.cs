@@ -67,6 +67,13 @@ public static class InfrastructureServices
             provider.GetRequiredService<IConfiguration>().GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings());
         services.AddSingleton<JwtSigningKey>();
         services.AddSingleton<AccessTokenIssuer>();
+        services.AddSingleton<MfaChallenges>();
+        services.AddSingleton(provider =>
+            provider.GetRequiredService<IConfiguration>().GetSection("Mfa").Get<MfaOptions>() ?? new MfaOptions());
+        services.AddSingleton<MfaSecretProtector>();
+        services.AddScoped<PasswordCheck>();
+        services.AddScoped<MfaService>();
+        services.AddScoped<IMfaService>(provider => provider.GetRequiredService<MfaService>());
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserAdministration, UserAdministration>();
         services.AddScoped<ICustomerAdministration, CustomerAdministration>();

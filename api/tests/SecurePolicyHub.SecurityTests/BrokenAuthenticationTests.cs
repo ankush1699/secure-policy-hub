@@ -179,7 +179,7 @@ public class BrokenAuthenticationTests(ApiFactory api) : IClassFixture<ApiFactor
         await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => client.LoginAsync(user.Email, WrongPassword)));
 
         var response = await client.LoginAsync(user.Email, TestUser.Password);
-        var lockedAttempts = api.Logs.Lines.Count(line => line.Contains(user.Id.ToString()) && line.Contains("locked: True"));
+        var lockedAttempts = api.Logs.Lines.Count(line => line.Contains(user.Id.ToString()) && line.Contains("result: Locked"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(20 - 5 + 1, lockedAttempts);

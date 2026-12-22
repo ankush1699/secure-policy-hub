@@ -17,11 +17,11 @@ describe('guards', () => {
       guard({} as ActivatedRouteSnapshot, { url: '/admin/users' } as RouterStateSnapshot),
     );
 
-  const signInAs = (role: string) => {
+  const signInAs = (role: string, mfaEnabled = true) => {
     TestBed.inject(AuthService).login('a@example.test', 'secret').subscribe();
     TestBed.inject(HttpTestingController)
       .expectOne('/api/v1/auth/login')
-      .flush({ accessToken: 't', expiresAt: '', user: { id: '1', email: 'a@example.test', fullName: 'Ann', role } });
+      .flush({ accessToken: 't', expiresAt: '', mfaEnabled, user: { id: '1', email: 'a@example.test', fullName: 'Ann', role } });
   };
 
   it('sends a visitor to the sign-in page and remembers where they were going', () => {
@@ -32,5 +32,10 @@ describe('guards', () => {
     signInAs('Admin');
     expect(run(roleGuard('Admin'))).toBe(true);
     expect(String(run(roleGuard('Agent')))).toBe('/');
+  });
+
+  it('sends an administrator without a second factor to the page that sets one up', () => {
+    signInAs('Admin', false);
+    expect(String(run(roleGuard('Admin')))).toBe('/security');
   });
 });

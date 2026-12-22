@@ -17,7 +17,7 @@ test('a large claim needs two adjusters and a script in its text stays text', as
   const agentEmail = await register(agent, `Alan ${tag}`);
   const firstEmail = await register(first, `Fiona ${tag}`);
   const secondEmail = await register(second, `Sam ${tag}`);
-  await signInAsAdmin(page);
+  await signInAsAdmin(page, 0);
   await setRole(page, `Alan ${tag}`, 'Agent');
   await setRole(page, `Fiona ${tag}`, 'Adjuster');
   await setRole(page, `Sam ${tag}`, 'Adjuster');

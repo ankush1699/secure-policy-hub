@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
+using SignInResult = SecurePolicyHub.Application.Auth.SignInResult;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
@@ -15,18 +16,15 @@ namespace SecurePolicyHub.Infrastructure.Identity;
 internal sealed class AuthService(
     AppDbContext db,
     UserManager<AppUser> users,
-    IPasswordHasher<AppUser> hasher,
+    PasswordCheck passwords,
+    MfaService mfa,
     AccessTokenIssuer accessTokens,
+    MfaChallenges mfaChallenges,
     AuditLog audit,
     TimeProvider time,
     ILogger<AuthService> logger) : IAuthService
 {
-    public const int MaxFailedAttempts = 5;
-    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(7);
-
-    private static readonly AppUser Nobody = new() { Id = Guid.Empty, FullName = "" };
-    private static string? _nobodysHash;
 
     public async Task<RegistrationResult> RegisterAsync(
         string email, string password, string fullName, CancellationToken cancellationToken)
@@ -61,32 +59,32 @@ internal sealed class AuthService(
         return RegistrationResult.Success;
     }
 
-    public async Task<SessionTokens?> SignInAsync(string email, string password, CancellationToken cancellationToken)
+    public async Task<SignInResult?> SignInAsync(string email, string password, CancellationToken cancellationToken)
     {
         var normalizedEmail = users.NormalizeName(email);
         var user = await db.Users.AsNoTracking()
             .SingleOrDefaultAsync(u => u.NormalizedUserName == normalizedEmail, cancellationToken);
+        var result = await passwords.CheckAsync(user, password, cancellationToken);
 
-        var attemptAllowed = await ReserveAttemptAsync(user?.Id ?? Guid.Empty, cancellationToken);
-
-        // Hashing is the slow part. It runs even for an unknown email or a locked account, so the
-        // response time does not reveal which addresses have an account.
-        _nobodysHash ??= hasher.HashPassword(Nobody, Guid.NewGuid().ToString());
-        var passwordMatches = hasher.VerifyHashedPassword(
-            user ?? Nobody, user?.PasswordHash ?? _nobodysHash, password) != PasswordVerificationResult.Failed;
-
-        if (user is null || !attemptAllowed || !passwordMatches)
+        if (user is null || result != PasswordResult.Correct)
         {
-            logger.LogWarning("Sign-in failed. Known user: {UserId}, locked: {Locked}", user?.Id, user is not null && !attemptAllowed);
-            audit.Add("SignIn", Subjects.User, user?.Id, attemptAllowed || user is null ? null : "Account locked", AuditOutcome.Denied);
+            logger.LogWarning("Sign-in failed. Known user: {UserId}, result: {Result}", user?.Id, result);
+            audit.Add("SignIn", Subjects.User, user?.Id, result == PasswordResult.Locked ? "Account locked" : null, AuditOutcome.Denied);
             await db.SaveChangesAsync(cancellationToken);
             return null;
         }
 
-        await ClearFailedAttemptsAsync(user.Id, cancellationToken);
-        audit.Add("SignIn", Subjects.User, user.Id);
-        return await StartSessionAsync(user, cancellationToken);
+        return await mfa.IsEnabledAsync(user.Id, cancellationToken)
+            ? new SignInResult(null, mfaChallenges.Issue(user.Id))
+            : new SignInResult(await StartSessionAsync(user.Id, null, cancellationToken), null);
     }
+
+    public async Task<SessionTokens?> CompleteSignInAsync(string challenge, string code, CancellationToken cancellationToken) =>
+        await mfaChallenges.ReadAsync(challenge) is { } userId
+        && await mfa.IsEnabledAsync(userId, cancellationToken)
+        && await mfa.VerifyAsync(userId, code, cancellationToken)
+            ? await StartSessionAsync(userId, time.GetUtcNow(), cancellationToken)
+            : null;
 
     public async Task<SessionTokens?> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
     {
@@ -123,8 +121,7 @@ internal sealed class AuthService(
             return null;
         }
 
-        var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == session.UserId, cancellationToken);
-        var tokens = await IssueTokensAsync(user, session, cancellationToken);
+        var tokens = await IssueTokensAsync(session, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return tokens;
     }
@@ -149,40 +146,19 @@ internal sealed class AuthService(
     public Task<UserProfile?> FindProfileAsync(Guid userId, CancellationToken cancellationToken) =>
         db.UserProfiles(db.Users.Where(user => user.Id == userId)).SingleOrDefaultAsync(cancellationToken);
 
-    /// <summary>
-    /// Counts the attempt before checking the password. Counting afterwards would let many parallel
-    /// guesses through before the first failure is recorded. A successful sign-in clears the count.
-    /// </summary>
-    private async Task<bool> ReserveAttemptAsync(Guid userId, CancellationToken cancellationToken)
+    private Task<SessionTokens> StartSessionAsync(Guid userId, DateTimeOffset? mfaAt, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
-        DateTimeOffset? lockedUntil = now + LockoutDuration;
-
-        return await db.Users
-            .Where(user => user.Id == userId && (user.LockoutEnd == null || user.LockoutEnd <= now))
-            .ExecuteUpdateAsync(set => set
-                .SetProperty(user => user.LockoutEnd, user => user.AccessFailedCount + 1 >= MaxFailedAttempts ? lockedUntil : null)
-                .SetProperty(user => user.AccessFailedCount, user => user.AccessFailedCount + 1 >= MaxFailedAttempts ? 0 : user.AccessFailedCount + 1),
-                cancellationToken) == 1;
-    }
-
-    private Task ClearFailedAttemptsAsync(Guid userId, CancellationToken cancellationToken) =>
-        db.Users.Where(user => user.Id == userId).ExecuteUpdateAsync(set => set
-            .SetProperty(user => user.LockoutEnd, (DateTimeOffset?)null)
-            .SetProperty(user => user.AccessFailedCount, 0), cancellationToken);
-
-    private async Task<SessionTokens> StartSessionAsync(AppUser user, CancellationToken cancellationToken)
-    {
-        var now = time.GetUtcNow();
-        var session = new Session { UserId = user.Id, CreatedAt = now, ExpiresAt = now + SessionLifetime };
+        var session = new Session { UserId = userId, CreatedAt = now, ExpiresAt = now + SessionLifetime, MfaAt = mfaAt };
         db.Sessions.Add(session);
-        return await IssueTokensAsync(user, session, cancellationToken);
+        audit.Add("SignIn", Subjects.User, userId);
+        return IssueTokensAsync(session, cancellationToken);
     }
 
-    private async Task<SessionTokens> IssueTokensAsync(AppUser user, Session session, CancellationToken cancellationToken)
+    private async Task<SessionTokens> IssueTokensAsync(Session session, CancellationToken cancellationToken)
     {
         // Read again on every refresh, so a changed role takes effect with the next access token.
-        var profile = await db.UserProfiles(db.Users.Where(u => u.Id == user.Id)).SingleAsync(cancellationToken);
+        var profile = await db.UserProfiles(db.Users.Where(u => u.Id == session.UserId)).SingleAsync(cancellationToken);
         var refreshToken = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
 
         db.RefreshTokens.Add(new RefreshToken
@@ -193,8 +169,9 @@ internal sealed class AuthService(
         });
         await db.SaveChangesAsync(cancellationToken);
 
-        var (accessToken, expiresAt) = accessTokens.Issue(user.Id, profile.Role, session.Id);
-        return new SessionTokens(accessToken, expiresAt, refreshToken, session.ExpiresAt, profile);
+        var (accessToken, expiresAt) = accessTokens.Issue(session, profile.Role);
+        return new SessionTokens(accessToken, expiresAt, refreshToken, session.ExpiresAt, profile,
+            await mfa.IsEnabledAsync(session.UserId, cancellationToken));
     }
 
     private Task RevokeAsync(Guid sessionId, DateTimeOffset now, CancellationToken cancellationToken) =>

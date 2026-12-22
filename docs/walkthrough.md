@@ -42,6 +42,14 @@ Then, for phase 5:
 26. `api/src/SecurePolicyHub.Migrations.SqlServer/Migrations/*_Initial.cs`: scroll to `CREATE PROCEDURE`.
 27. `docs/query-tuning.md`.
 
+Then, for phase 6:
+
+28. `api/src/SecurePolicyHub.Infrastructure/Identity/MfaService.cs`: start with `VerifyAsync`.
+29. `api/src/SecurePolicyHub.Infrastructure/Identity/Totp.cs`: the whole algorithm in 20 lines.
+30. `api/src/SecurePolicyHub.Api/Security/SecondFactor.cs`: a custom authorization requirement.
+31. `web/src/app/features/account/security-page.ts` and `web/src/app/shared/confirm-dialog.ts`.
+32. `docs/threat-model.md`.
+
 ## If you know Spring Boot
 
 | Spring Boot | ASP.NET Core | Where |
@@ -77,6 +85,8 @@ Then, for phase 5:
 | Hibernate dialect, `spring.datasource.url` | EF Core provider: `UseNpgsql`, `UseSqlServer` | `DatabaseSelection.cs` |
 | Hibernate `StatementInspector`, Hikari `connectionInitSql` | `DbConnectionInterceptor` | `RowSecurityInterceptor.cs` |
 | `@Procedure`, `@Query(nativeQuery = true)` | `Database.SqlQuery<T>($"...")` | `ClaimsReport.cs` |
+| `AuthorizationManager` | `IAuthorizationRequirement` with an `AuthorizationHandler` | `SecondFactor.cs` |
+| `AccessDeniedHandler` | `IAuthorizationMiddlewareResultHandler` | `SecondFactorAnswer` in `SecondFactor.cs` |
 | `@Retryable` | A loop, here | `UserAdministration.cs` |
 | Maven parent POM | `Directory.Build.props`, `Directory.Packages.props` | `api/` |
 
@@ -179,3 +189,25 @@ Service lifetimes differ from Spring's default singleton. **Singleton** lives as
 **Is a stored procedure safe from SQL injection?** Only if it does not build SQL from its parameters. This one does not.
 
 **How do you read a query plan?** From the inside out. Look for a `Seq Scan` that removes many rows, a `Sort` that an index could avoid, and compare the estimated with the actual number of rows.
+
+### Phase 6: hardening
+
+**How do the six digits work?** The phone and the server share a secret. Both calculate an HMAC of the secret and the current 30-second step, and shorten it to six digits. Nothing is sent to the phone.
+
+**Isn't SHA-1 broken?** For collisions, yes. HMAC does not depend on collision resistance, and SHA-1 is what every authenticator app supports.
+
+**Why did you not use ASP.NET Core Identity's own authenticator support?** It says whether a code is right, but not which time step it belongs to. Without that a code can be used twice. RFC 6238 says a code must be accepted only once. The calculation is small and is tested against the examples in the RFC.
+
+**Why encrypt the secret and hash the recovery codes?** A hash is better where it is possible, because nobody can reverse it. The server only compares recovery codes, so a hash is enough. It has to calculate with the secret, so it needs the original.
+
+**Why a plain SHA-256 for recovery codes, but PBKDF2 for passwords?** People choose passwords that can be guessed, so each guess must be slow. A recovery code has 80 random bits. Nobody can try them all, fast or slow.
+
+**Why is the second factor's failure count separate?** An attacker who has the password could otherwise sign in correctly every few guesses and reset the count.
+
+**What is step-up authentication?** Asking again before an important action. The access token says when the second factor was last used, and the policy for role changes compares that with the clock.
+
+**What is a threat model?** A list of what is worth protecting, who might attack it and where data crosses from one trust level to another. For each crossing you ask what could go wrong and decide: prevent it, or accept it and write that down.
+
+**What does the ZAP baseline scan prove?** Little alone: no missing headers and no careless settings on public pages. It does not sign in, so it cannot find a broken ownership check. The security tests do that.
+
+**A scan finds a critical vulnerability in the base image. What do you do?** Check if a fixed version exists and rebuild with it. If not, look at whether the vulnerable part is reachable here, write down the decision and check again.

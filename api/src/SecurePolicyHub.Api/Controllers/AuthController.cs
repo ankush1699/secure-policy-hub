@@ -22,7 +22,14 @@ public sealed record UserResponse(Guid Id, string Email, string FullName, string
 }
 
 /// <summary>The refresh token is not here: it travels only in the cookie.</summary>
-public sealed record SessionResponse(string AccessToken, DateTimeOffset ExpiresAt, UserResponse User);
+public sealed record SessionResponse(string AccessToken, DateTimeOffset ExpiresAt, UserResponse User, bool MfaEnabled);
+
+/// <summary>The password was right. Send this back with a code within five minutes.</summary>
+public sealed record MfaChallengeResponse(string Challenge);
+
+public sealed record CompleteSignInRequest(
+    [Required, StringLength(2000)] string Challenge,
+    [Required, StringLength(30)] string Code);
 
 [ApiController]
 [Route("api/v1/auth")]
@@ -53,18 +60,39 @@ public sealed class AuthController(IAuthService auth) : ControllerBase
         return ValidationProblem();
     }
 
-    /// <summary>Starts a session. Every failure gets the same answer.</summary>
+    /// <summary>
+    /// Starts a session, or answers 202 with a challenge if the account has a second factor.
+    /// Every failure gets the same answer.
+    /// </summary>
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimits.Credentials)]
     [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType<MfaChallengeResponse>(StatusCodes.Status202Accepted, "application/json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
     public async Task<ActionResult<SessionResponse>> SignIn(SignInRequest request, CancellationToken cancellationToken) =>
-        await auth.SignInAsync(request.Email, request.Password, cancellationToken) is { } tokens
+        await auth.SignInAsync(request.Email, request.Password, cancellationToken) switch
+        {
+            { Tokens: { } tokens } => Session(tokens),
+            { MfaChallenge: { } challenge } => Accepted(new MfaChallengeResponse(challenge)),
+            _ => Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "The email or password is wrong, or the account is locked for a few minutes."),
+        };
+
+    /// <summary>The second step: a code from the authenticator app, or a recovery code.</summary>
+    [HttpPost("login/mfa")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Credentials)]
+    [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+    public async Task<ActionResult<SessionResponse>> CompleteSignIn(
+        CompleteSignInRequest request, CancellationToken cancellationToken) =>
+        await auth.CompleteSignInAsync(request.Challenge, request.Code, cancellationToken) is { } tokens
             ? Session(tokens)
             : Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
-                title: "The email or password is wrong, or the account is locked for a few minutes.");
+                title: "The code is wrong or was already used, or this sign-in took too long. Try again.");
 
     /// <summary>Exchanges the refresh cookie for a new access token and a new cookie.</summary>
     [HttpPost("refresh")]
@@ -110,6 +138,6 @@ public sealed class AuthController(IAuthService auth) : ControllerBase
     private SessionResponse Session(SessionTokens tokens)
     {
         RefreshCookie.Write(Response, tokens.RefreshToken, tokens.RefreshTokenExpiresAt);
-        return new SessionResponse(tokens.AccessToken, tokens.AccessTokenExpiresAt, UserResponse.From(tokens.User));
+        return new SessionResponse(tokens.AccessToken, tokens.AccessTokenExpiresAt, UserResponse.From(tokens.User), tokens.MfaEnabled);
     }
 }

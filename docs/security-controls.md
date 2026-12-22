@@ -14,7 +14,7 @@ Only controls that exist today are listed. Tests are in `api/tests/SecurePolicyH
 | Forged or changed access token (API2) | ES256 signature; algorithm, type, issuer, audience and expiry are all fixed by the server | `JwtBearerSetup.cs` | `ForgedTokenTests` (one wrong thing at a time) |
 | Stolen refresh token (API2) | Each token works once. A second use ends the session. | `AuthService.RefreshAsync` | `BrokenAuthenticationTests.Replaying_a_used_refresh_token_ends_the_whole_session`, `Parallel_use_of_one_refresh_token_...` |
 | Stolen database (API2) | Passwords as PBKDF2 hashes, refresh tokens as SHA-256 hashes | `InfrastructureServices.cs`, `AuthService.cs` | `BrokenAuthenticationTests.The_database_holds_only_a_hash_of_the_refresh_token` |
-| Password guessing (API2) | Account locks for 15 minutes after 5 failures, counted before the password is checked | `AuthService.ReserveAttemptAsync` | `BrokenAuthenticationTests.Parallel_guesses_cannot_get_past_the_lockout` |
+| Password guessing (API2) | Account locks for 15 minutes after 5 failures, counted before the password is checked | `PasswordCheck.cs` | `BrokenAuthenticationTests.Parallel_guesses_cannot_get_past_the_lockout` |
 | Finding out who has an account, at sign-in (API2) | Same answer and same hashing work for unknown, wrong and locked | `AuthService.SignInAsync` | `BrokenAuthenticationTests.An_unknown_user_a_wrong_password_and_a_locked_account_look_the_same`, `An_unknown_user_costs_as_much_hashing_...` |
 | Script steals the session | Access token in memory only, refresh token in an `HttpOnly` cookie | `auth.service.ts`, `RefreshCookie.cs` | `web/e2e/login.spec.ts` reads every storage a script can reach |
 | Cross-site request forgery | `SameSite=Strict` cookie and an exact `Origin` check on refresh and logout | `RequireTrustedOriginAttribute.cs` | `BrokenAuthenticationTests.Another_website_cannot_use_the_refresh_cookie` |
@@ -40,10 +40,17 @@ Only controls that exist today are listed. Tests are in `api/tests/SecurePolicyH
 | Missing or altered evidence | Audit log. The API's role can add and read events, not change or delete them. | `AuditLog.cs`, grants in both migrations | `AuditTests`, `DatabaseRoleTests.Evidence_cannot_be_changed_or_removed` |
 | Refused access goes unnoticed | Every `403` and `404` of a signed-in caller becomes an audit event | `DeniedAccessMiddleware.cs` | `AuditTests.Asking_for_someone_elses_policy_leaves_a_trace` |
 | SQL injection in the report | Typed parameters into a function or stored procedure without dynamic SQL | `ClaimsReport.cs` | `ClaimsReportTests.An_unusable_period_is_refused` (integration) |
+| Stolen password (API2) | Second factor: authenticator code or recovery code, each accepted once, with its own lockout. Administrators must have one. | `MfaService.cs`, `SecondFactor.cs` | `MfaTests`, `TotpTests` (unit), `web/e2e/mfa.spec.ts` |
+| Unattended administrator session | Role changes need a code from the last 15 minutes | `AccessPolicies.AdminWithRecentMfa` | `MfaTests.Changing_a_role_needs_a_recent_code` |
+| Stolen database contains authenticator secrets | AES-256-GCM, key in the configuration, bound to the user | `Mfa.cs` | `MfaTests.A_stored_secret_is_encrypted_and_bound_to_its_user` |
+| Known vulnerabilities in the images | Weekly scan with Grype | `security-scans.yml` | The scan itself |
+| A header or page setting gets lost | Weekly ZAP baseline scan | `security-scans.yml` | The scan itself |
 | Known vulnerable packages | The build fails on a vulnerable NuGet package, indirect ones included | `Directory.Packages.props` | The build itself |
 | Container break-out | Unprivileged users, no Linux capabilities, read-only API file system | `docker-compose.yml`, Dockerfiles | None; checked by reading |
 | Leaked secrets in the repository | `.env` is generated with random values and ignored by Git | `scripts/init-env.sh` | None; checked by reading |
 | Compromised build step | GitHub Actions pinned to commit hashes, read-only token | `.github/workflows/ci.yml` | None; checked by reading |
+
+The reasoning behind these controls is in the [threat model](threat-model.md).
 
 ## To enable when the repository is public
 
@@ -54,6 +61,10 @@ CodeQL and GitHub secret scanning are free for public repositories. On a private
 - **Registration shows whether an address is taken.** The usual fix is to always give the same answer and to send the details by email: a confirmation link to a new address, a notice to a known one. The app has no email service, and the same answer without an email would leave a real user stuck. The strict rate limit slows down anyone who tries a list of addresses.
 - **An access token works until it expires**, up to 10 minutes after signing out or a role change. On PostgreSQL, a removed role already stops working for customer, policy, claim and audit data. Checking the database on every request would close that gap and cost a query each time.
 - **Anyone can lock an account for 15 minutes** by failing five times on purpose. Existing sessions keep working.
+- **A new administrator starts without a second factor.** Whoever signs in first with the password sets it up. That is true for the generated account and for a user who was just promoted.
+- **Authenticator codes can be phished.** A fake website can pass on a code within its 30 seconds. Passkeys would prevent that, because they are bound to the real address.
+- **Nobody can reset a lost second factor.** A user without phone and recovery codes needs someone with access to the database.
+- **The encryption key for authenticator secrets cannot be changed** without setting up every second factor again.
 - **Rate limits are counted in memory**, per API instance. Several instances would need a shared store.
 - **Passwords are not compared with lists of leaked ones.**
 - **Row-level security stops mistakes, not an attacker with full control of the API's database connection.** The API names the current user itself and may write `UserRoles`. Such an attacker could act as anyone. They still could not edit the audit log or switch the rules off.

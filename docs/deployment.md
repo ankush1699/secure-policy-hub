@@ -1,6 +1,6 @@
 # Deployment to Azure
 
-**Nothing has been deployed yet.** The Bicep files compile, and the container layout was tried locally, but no run against a real Azure subscription has happened. Expect to fix something on the first try.
+**Nothing has been deployed yet.** The Bicep files compile, and two parts were tried locally: the container layout, and the database setup with an administrator who is not a superuser, as in Azure. But no run against a real Azure subscription has happened. Expect to fix something on the first try.
 
 ## What it creates
 

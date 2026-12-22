@@ -373,6 +373,8 @@ The query improvement, with plans and numbers, is in [query-tuning.md](query-tun
 | Grype, all three images | Weekly, and when a Dockerfile or package list changes | High and critical vulnerabilities that already have a fix |
 | ZAP baseline | Same | Any warning not listed in `.github/zap-rules.tsv` |
 
+The first run found two real things. The nginx image had critical vulnerabilities that Alpine had already fixed, so `web/Dockerfile` now installs updates on top of the base image. And three headers that isolate the page from other sites were missing, so `web/nginx.conf` now sends them. The rules file explains each warning that is ignored.
+
 ZAP looks at the public pages and their headers. It does not sign in and does not attack. The attacks are in `SecurityTests`.
 
 ### Try it

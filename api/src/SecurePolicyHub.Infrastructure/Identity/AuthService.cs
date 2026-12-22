@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
-using SignInResult = SecurePolicyHub.Application.Auth.SignInResult;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
@@ -10,6 +9,7 @@ using SecurePolicyHub.Application.Auth;
 using SecurePolicyHub.Domain;
 using SecurePolicyHub.Infrastructure.Auditing;
 using SecurePolicyHub.Infrastructure.Database;
+using SignInResult = SecurePolicyHub.Application.Auth.SignInResult;
 
 namespace SecurePolicyHub.Infrastructure.Identity;
 

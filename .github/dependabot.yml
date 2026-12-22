@@ -1,5 +1,20 @@
 version: 2
 updates:
-  - { package-ecosystem: nuget, directory: /api, schedule: { interval: weekly }, groups: { dotnet: { patterns: ["*"], update-types: [minor, patch] } } }
-  - { package-ecosystem: npm, directory: /web, schedule: { interval: weekly }, groups: { web: { patterns: ["*"], update-types: [minor, patch] } } }
-  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }
+  - package-ecosystem: nuget
+    directory: /api
+    schedule: { interval: weekly }
+    groups: { dotnet: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      # Major versions are a decision, not an update. The project stays on .NET 10, the long-term
+      # support release, whose packages are all version 10, and on xUnit 3. Security updates still come.
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly }
+    groups: { web: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      # Angular, TypeScript and the tools around them have to move together, with "ng update".
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

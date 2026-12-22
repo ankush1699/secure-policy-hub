@@ -68,4 +68,65 @@ a:not([matButton]) {
   td {
     padding-block: 0.5rem;
   }
+
+  td a {
+    white-space: nowrap;
+  }
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+
+  h1 {
+    margin: 0;
+  }
+
+  a[matButton] {
+    margin-left: auto;
+  }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+
+  mat-form-field:first-child {
+    flex: 1 1 16rem;
+  }
+}
+
+/* Keeps its height, so the list below does not move when loading starts and ends. */
+.progress {
+  height: 0.25rem;
+}
+
+.empty {
+  padding: 2rem 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem 2rem;
+  margin: 0;
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+}
+
+mat-card-actions {
+  gap: 0.5rem;
+}
+
+mat-card-content + mat-card-actions:has(button) {
+  padding: 1rem;
 }

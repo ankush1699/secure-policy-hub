@@ -116,3 +116,55 @@ Then sign in as the administrator (`grep FIRST_ADMIN .env`) and change the new u
 ```bash
 dotnet test api/tests/SecurePolicyHub.SecurityTests
 ```
+
+## Phase 3: policies
+
+**Built:** customers and their agents, policies with a life cycle, a searchable list, screens for agents, customers and administrators.
+
+| Role | Can |
+|---|---|
+| Customer | See their own policies, once they are quoted |
+| Agent | Create, edit, quote, activate and cancel policies of the customers assigned to them |
+| Admin | Assign agents to customers. Cannot open policies. |
+| Adjuster | Nothing yet |
+
+A policy moves `Draft → Quoted → Active → Cancelled`. An active policy counts as `Expired` after its end date. That is calculated when it is read, so no nightly job can fail to run.
+
+### From screen to database and back: an agent edits a draft
+
+1. `web/src/app/features/policies/policy-form-page.ts` loads the policy and remembers its `version`.
+2. On save it sends the terms and that version with `PUT /api/v1/policies/{id}`.
+3. `PoliciesController.Change` allows agents only. Other roles get `403`.
+4. `PolicyService.FindAsync` looks for the policy among those of the agent's customers. If it is not there, the answer is `404`.
+5. `PolicyAccessHandler` compares the caller with the agent on the loaded record. It would still refuse if the query were wrong.
+6. `Policy.Change` in the domain layer checks that the policy is a draft and that the terms make sense. A broken rule becomes `422` with a sentence for the user.
+7. The `UPDATE` includes `WHERE "Version" = ...`. If someone saved in between, no row matches and the answer is `409`.
+8. The screen shows the saved policy, or the message next to the form.
+
+### Database
+
+| Table | Contents |
+|---|---|
+| `Customers` | One row per customer: their user, and the agent who looks after them |
+| `Policies` | Number, type, status, premium, coverage, dates, version |
+
+Money is `numeric(18,2)`, so there are no rounding surprises. Policy numbers are random, because counting numbers would tell anyone how many policies exist. The migration also created `Customers` rows for people who had registered before.
+
+### Security decisions
+
+| Threat | Options | Choice | Code | Test |
+|---|---|---|---|---|
+| Opening another customer's policy by changing the ID | Trust that GUIDs are hard to guess; check after loading; limit the query | Limit the query and check after loading | `PolicyService.VisibleTo`, `PolicyAccess.cs` | `BrokenObjectLevelAuthorizationTests` |
+| Finding out which IDs exist | `403` for others' records; `404` for both | `404` for both | `PoliciesController.FindAsync` | `A_customer_cannot_find_out_that_someone_elses_policy_exists` |
+| Sending `status: Active` when creating | Bind the entity; ignore extra fields; refuse them | Separate request type, extra fields refused | `CreatePolicyRequest`, `Program.cs` | `MassAssignmentTests` |
+| SQL injection through sorting | Put the column name in the SQL; check it against a list; use an enum | Enum | `PolicySort`, `PolicyService.Sorted` | `InjectionTests` |
+| Lost update | Last one wins; lock while editing; version number | Version number | `Policy.Version` | `Of_many_simultaneous_edits_exactly_one_wins` |
+| An agent approves their own insurance | Trust; rule | An agent cannot be assigned to themselves | `Customer.AssignTo` | `A_customer_who_became_an_agent_cannot_manage_their_own_policies` |
+| Two administrators remove each other at the same moment | Count first, then change; serializable transaction | Serializable transaction. One of them gets `409`. | `UserAdministration.ChangeRoleAsync` | `Admins_who_demote_each_other_in_parallel_leave_one_admin` |
+
+### Try it
+
+1. Register two people. Sign in as the administrator, give one the role Agent, then assign the other to them under **Customers**.
+2. Sign in as the agent, create a policy and send the quote.
+3. Sign in as the customer in a private window and open the policy. Copy its address.
+4. Register a third person and paste the address: "This record does not exist, or you do not have access to it."

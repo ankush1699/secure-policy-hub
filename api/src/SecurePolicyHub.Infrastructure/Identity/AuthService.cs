@@ -50,6 +50,7 @@ internal sealed class AuthService(
             return EmailTaken();
         }
 
+        db.Customers.Add(Customer.For(user.Id));
         (await users.AddToRoleAsync(user, Roles.Customer)).ThrowIfFailed();
         await transaction.CommitAsync(cancellationToken);
         return RegistrationResult.Success;

@@ -15,7 +15,7 @@ public class AuthTests(ApiFactory api) : IClassFixture<ApiFactory>
         var client = api.CreateClient();
         var email = $"new-{Guid.NewGuid():N}@example.test";
 
-        var registered = await client.PostAsJsonAsync(
+        var registered = await client.PostJsonAsync(
             "/api/v1/auth/register", new RegisterRequest(email, TestUser.Password, "Nora New"));
         var session = await (await client.LoginAsync(email.ToUpperInvariant(), TestUser.Password))
             .Content.ReadFromJsonAsync<SessionResponse>();
@@ -32,7 +32,7 @@ public class AuthTests(ApiFactory api) : IClassFixture<ApiFactory>
     [InlineData("aaaaaaaaaaaaaaaa", "password")]
     public async Task A_weak_password_is_refused_next_to_its_field(string password, string field)
     {
-        var response = await api.CreateClient().PostAsJsonAsync(
+        var response = await api.CreateClient().PostJsonAsync(
             "/api/v1/auth/register", new RegisterRequest("weak@example.test", password, "Will Weak"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -46,7 +46,7 @@ public class AuthTests(ApiFactory api) : IClassFixture<ApiFactory>
         var request = new RegisterRequest($"twice-{Guid.NewGuid():N}@example.test", TestUser.Password, "Tess Twice");
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 6)
-            .Select(_ => client.PostAsJsonAsync("/api/v1/auth/register", request)));
+            .Select(_ => client.PostJsonAsync("/api/v1/auth/register", request)));
 
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
         Assert.Equal(5, responses.Count(response => response.StatusCode == HttpStatusCode.BadRequest));
@@ -75,7 +75,7 @@ public class AuthTests(ApiFactory api) : IClassFixture<ApiFactory>
         var cookie = await userClient.LoginForCookieAsync(user);
         var admin = await api.SignInAsNewAsync(Roles.Admin);
 
-        var changed = await admin.PutAsJsonAsync($"/api/v1/admin/users/{user.Id}/role", new ChangeRoleRequest(Roles.Agent));
+        var changed = await admin.PutJsonAsync($"/api/v1/admin/users/{user.Id}/role", new ChangeRoleRequest(Roles.Agent));
         var refreshed = await userClient.RefreshAsync(cookie);
         var session = await (await userClient.LoginAsync(user.Email, TestUser.Password)).Content.ReadFromJsonAsync<SessionResponse>();
 
@@ -91,8 +91,8 @@ public class AuthTests(ApiFactory api) : IClassFixture<ApiFactory>
         var admin = await api.SignInAsync(self);
         var request = new ChangeRoleRequest(Roles.Customer);
 
-        var own = await admin.PutAsJsonAsync($"/api/v1/admin/users/{self.Id}/role", request);
-        var unknown = await admin.PutAsJsonAsync($"/api/v1/admin/users/{Guid.NewGuid()}/role", request);
+        var own = await admin.PutJsonAsync($"/api/v1/admin/users/{self.Id}/role", request);
+        var unknown = await admin.PutJsonAsync($"/api/v1/admin/users/{Guid.NewGuid()}/role", request);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, own.StatusCode);
         Assert.Contains("your own role", await own.Content.ReadAsStringAsync());

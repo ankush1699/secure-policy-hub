@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, newEmail, register, signInAsAdmin } from './support';
+import { expectAccessible, newEmail, newPage, register, setRole, signInAsAdmin } from './support';
 
 test('a customer registers, stays signed in after a reload and signs out', async ({ page, context }) => {
   await page.goto('/admin/users');
@@ -46,16 +46,10 @@ test('a wrong password shows one general message', async ({ page }) => {
 });
 
 test('an administrator changes a role', async ({ page, browser }) => {
-  const customer = await (await browser.newContext()).newPage();
   const name = `Aaron ${crypto.randomUUID().slice(0, 8)}`;
-  await register(customer, name, `0-${crypto.randomUUID()}@example.test`);
+  await register(await newPage(browser), name);
 
   await signInAsAdmin(page);
-  await page.getByRole('link', { name: 'Open users' }).click();
-  await expect(page.getByRole('table')).toBeVisible();
+  await setRole(page, name, 'Agent');
   await expectAccessible(page);
-  await page.getByRole('combobox', { name: `Role of ${name}` }).click();
-  await page.getByRole('option', { name: 'Agent' }).click();
-
-  await expect(page.getByText(`${name} now has the role Agent.`)).toBeVisible();
 });

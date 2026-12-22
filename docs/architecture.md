@@ -76,6 +76,19 @@ sequenceDiagram
   end
 ```
 
+## Who may see a policy
+
+```mermaid
+flowchart LR
+  R[Request] --> P{Role allowed for this endpoint?}
+  P -->|no| F[403]
+  P -->|yes| Q[Query limited to the caller]
+  Q -->|nothing found| N[404]
+  Q --> H{PolicyAccessHandler: owner or agent?}
+  H -->|no| N
+  H -->|yes| O[Domain rules, then save if the version still matches]
+```
+
 ## Database changes
 
 The API never changes the schema. It connects as `policyhub_app`, which cannot create or alter tables. The `migrate` container connects as `policyhub_owner`, applies new migrations and exits. The API starts only after it succeeds.

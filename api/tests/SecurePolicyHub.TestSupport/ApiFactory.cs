@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using SecurePolicyHub.Api.Controllers;
+using SecurePolicyHub.Domain;
 using SecurePolicyHub.Infrastructure;
 using SecurePolicyHub.Infrastructure.Identity;
 using SecurePolicyHub.Migrator;
@@ -73,6 +74,13 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         Assert.True((await users.CreateAsync(user, TestUser.Password)).Succeeded);
         Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+        if (role == Roles.Customer)
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Customers.Add(Customer.For(user.Id));
+            await db.SaveChangesAsync();
+        }
+
         return new TestUser(user.Id, email, role);
     }
 
@@ -80,7 +88,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<HttpClient> SignInAsync(TestUser user)
     {
         var client = CreateClient();
-        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new SignInRequest(user.Email, TestUser.Password));
+        var response = await client.PostJsonAsync("/api/v1/auth/login", new SignInRequest(user.Email, TestUser.Password));
         response.EnsureSuccessStatusCode();
         var session = await response.Content.ReadFromJsonAsync<SessionResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.AccessToken);

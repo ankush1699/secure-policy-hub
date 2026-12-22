@@ -1,0 +1,11 @@
+.DS_Store
+bin/
+obj/
+node_modules/
+dist/
+.angular/
+.env
+*.user
+.vs/
+.idea/
+TestResults/

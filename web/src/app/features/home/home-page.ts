@@ -1,0 +1,58 @@
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { RouterLink } from '@angular/router';
+import { Role } from '../../core/api/models';
+import { AuthService } from '../../core/auth/auth.service';
+
+interface Task {
+  title: string;
+  text: string;
+  link: string;
+  roles: readonly Role[];
+}
+
+const TASKS: readonly Task[] = [
+  { title: 'Users', text: 'See all accounts and change roles.', link: '/admin/users', roles: ['Admin'] },
+  {
+    title: 'System status',
+    text: 'Check that the API and the database respond.',
+    link: '/status',
+    roles: ['Customer', 'Agent', 'Adjuster', 'Admin'],
+  },
+];
+
+@Component({
+  selector: 'app-home-page',
+  imports: [MatButtonModule, MatCardModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h1>Welcome, {{ user()?.fullName }}</h1>
+    <p class="muted">You are signed in as {{ user()?.email }}. Role: {{ user()?.role }}.</p>
+    <div class="cards">
+      @for (task of tasks(); track task.link) {
+        <mat-card appearance="outlined">
+          <mat-card-content>
+            <h2>{{ task.title }}</h2>
+            <p>{{ task.text }}</p>
+          </mat-card-content>
+          <mat-card-actions>
+            <a matButton [routerLink]="task.link">Open {{ task.title.toLowerCase() }}</a>
+          </mat-card-actions>
+        </mat-card>
+      }
+    </div>
+  `,
+  styles: `
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+      gap: 1rem;
+      margin-top: 2rem;
+    }
+  `,
+})
+export class HomePage {
+  protected readonly user = inject(AuthService).user;
+  protected readonly tasks = computed(() => TASKS.filter((task) => task.roles.includes(this.user()?.role as Role)));
+}

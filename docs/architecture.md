@@ -6,7 +6,8 @@
 flowchart LR
   B[Browser] -->|port 8081| W[web: nginx + Angular files]
   W -->|/api| A[api: ASP.NET Core, port 8080]
-  A -->|port 5432| P[(PostgreSQL)]
+  A -->|policyhub_app| P[(PostgreSQL)]
+  M[migrate: runs once and exits] -->|policyhub_owner| P
 ```
 
 Only `web` is published to the host. The API and the database are reachable only inside the Docker network. The browser sees one address, so the Angular app needs no CORS permission in this setup.
@@ -16,16 +17,17 @@ Only `web` is published to the host. The API and the database are reachable only
 ```mermaid
 flowchart TD
   Api --> Infrastructure --> Application --> Domain
-  Api --> Migrations.Postgres --> Infrastructure
+  Migrator --> Migrations.Postgres --> Infrastructure
 ```
 
 | Project | Holds | May depend on |
 |---|---|---|
 | `Domain` | Business rules in plain C# | Nothing |
 | `Application` | Use cases and the interfaces they need | Domain |
-| `Infrastructure` | EF Core and everything that talks to the outside | Application |
+| `Infrastructure` | EF Core, ASP.NET Core Identity, token signing and everything else that talks to the outside | Application |
 | `Migrations.Postgres` | Database schema changes | Infrastructure |
-| `Api` | HTTP: controllers, middleware, startup | All |
+| `Migrator` | A small console program that updates the schema and creates the first administrator | Infrastructure, Migrations |
+| `Api` | HTTP: controllers, middleware, authorization, startup | Infrastructure |
 
 `LayerTests` fails if Domain or Application starts to depend on an outer layer, ASP.NET Core or EF Core.
 
@@ -41,8 +43,51 @@ sequenceDiagram
   B->>N: GET /api/v1/system/status
   N->>M: forwards with client address
   M->>M: correlation ID, headers, error handling, CORS
+  M->>M: check token, count request, check role
   M->>C: SystemController
   C->>D: IDatabaseProbe
   D-->>C: reachable
   C-->>B: JSON
 ```
+
+## Sign-in and refresh
+
+```mermaid
+sequenceDiagram
+  participant B as Angular
+  participant A as AuthController
+  participant S as AuthService
+  participant D as PostgreSQL
+  B->>A: POST /auth/login
+  A->>S: SignInAsync
+  S->>D: count the attempt, unless locked
+  S->>S: verify the password hash
+  S->>D: insert Session and RefreshToken (hash only)
+  A-->>B: access token in the body, refresh token in a cookie
+  Note over B: 10 minutes later a call returns 401
+  B->>A: POST /auth/refresh with the cookie
+  S->>D: mark the token used, only if it was unused
+  alt it was unused
+    S->>D: insert the next RefreshToken
+    A-->>B: new access token and cookie
+  else it was used before
+    S->>D: revoke the Session
+    A-->>B: 401, sign in again
+  end
+```
+
+## Database changes
+
+The API never changes the schema. It connects as `policyhub_app`, which cannot create or alter tables. The `migrate` container connects as `policyhub_owner`, applies new migrations and exits. The API starts only after it succeeds.
+
+To add a migration after changing the model:
+
+```bash
+dotnet tool install --global dotnet-ef --version '10.0.*'
+```
+
+```bash
+cd api && dotnet ef migrations add NameOfTheChange --project src/SecurePolicyHub.Migrations.Postgres --startup-project src/SecurePolicyHub.Migrator
+```
+
+Then add `GRANT` statements for any new table to the migration. A table without them is closed to the API.

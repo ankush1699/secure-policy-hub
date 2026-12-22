@@ -4,6 +4,7 @@
     <Project Path="src/SecurePolicyHub.Application/SecurePolicyHub.Application.csproj" />
     <Project Path="src/SecurePolicyHub.Infrastructure/SecurePolicyHub.Infrastructure.csproj" />
     <Project Path="src/SecurePolicyHub.Migrations.Postgres/SecurePolicyHub.Migrations.Postgres.csproj" />
+    <Project Path="src/SecurePolicyHub.Migrator/SecurePolicyHub.Migrator.csproj" />
     <Project Path="src/SecurePolicyHub.Api/SecurePolicyHub.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">

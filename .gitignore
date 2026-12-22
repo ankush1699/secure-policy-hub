@@ -9,3 +9,5 @@ dist/
 .vs/
 .idea/
 TestResults/
+test-results/
+playwright-report/

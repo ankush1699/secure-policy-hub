@@ -1,16 +1,17 @@
 using Npgsql;
+using SecurePolicyHub.Infrastructure.Database;
 using Testcontainers.PostgreSql;
 
 namespace SecurePolicyHub.TestSupport;
 
 /// <summary>One PostgreSQL container per test run, set up by the same role script as Compose. Each test class gets its own database.</summary>
-internal static class PostgresServer
+internal static class PostgresContainer
 {
     private const string OwnerPassword = "owner-test-password";
     private const string AppPassword = "app-test-password";
     private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(StartAsync);
 
-    public static async Task<(string Superuser, string Owner, string App)> CreateDatabaseAsync()
+    public static async Task<TestDatabase> CreateDatabaseAsync()
     {
         var container = await Container.Value;
         var name = $"test_{Guid.NewGuid():N}";
@@ -26,8 +27,8 @@ internal static class PostgresServer
             await command.ExecuteNonQueryAsync();
         }
 
-        return (
-            Connection(container, name),
+        return new TestDatabase(
+            DatabaseProvider.Postgres,
             Connection(container, name, "policyhub_owner", OwnerPassword),
             Connection(container, name, "policyhub_app", AppPassword));
     }

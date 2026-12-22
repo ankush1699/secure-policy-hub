@@ -32,7 +32,8 @@ export function statusLabel(status: string): string {
       color: var(--mat-sys-on-tertiary-container);
     }
     [data-status='Cancelled'],
-    [data-status='Rejected'] {
+    [data-status='Rejected'],
+    [data-status='Denied'] {
       background: var(--mat-sys-error-container);
       color: var(--mat-sys-on-error-container);
     }

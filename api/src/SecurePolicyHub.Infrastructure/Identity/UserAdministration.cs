@@ -6,11 +6,16 @@ using SecurePolicyHub.Application;
 using SecurePolicyHub.Application.Admin;
 using SecurePolicyHub.Application.Auth;
 using SecurePolicyHub.Domain;
+using SecurePolicyHub.Infrastructure.Auditing;
+using SecurePolicyHub.Infrastructure.Database;
 
 namespace SecurePolicyHub.Infrastructure.Identity;
 
-internal sealed class UserAdministration(AppDbContext db, UserManager<AppUser> users, TimeProvider time) : IUserAdministration
+internal sealed class UserAdministration(
+    AppDbContext db, UserManager<AppUser> users, AuditLog audit, TimeProvider time) : IUserAdministration
 {
+    private const int MaxAttempts = 5;
+
     public async Task<PagedResult<UserProfile>> ListAsync(string? role, PageRequest page, CancellationToken cancellationToken)
     {
         var matching = role is null
@@ -29,16 +34,26 @@ internal sealed class UserAdministration(AppDbContext db, UserManager<AppUser> u
             throw new RuleViolationException("You cannot change your own role.");
         }
 
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            // Serializable, because "is another admin left?" depends on rows that a parallel request may
-            // be changing. If two such requests overlap, the database cancels one of them.
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-            return await ChangeRoleAsync(userId, role, transaction, cancellationToken);
-        }
-        catch (Exception exception) when (AppDbContext.IsSerializationFailure(exception))
-        {
-            throw new ConflictException("Another role change happened at the same moment. Reload and try again.");
+            try
+            {
+                // Serializable, because "is another admin left?" depends on rows that a parallel request may
+                // be changing. If two such requests overlap, the database cancels one of them.
+                await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+                return await ChangeRoleAsync(userId, role, transaction, cancellationToken);
+            }
+            catch (Exception exception) when (exception.IsTransactionConflict())
+            {
+                if (attempt == MaxAttempts)
+                {
+                    throw new ConflictException("Several role changes happened at the same moment. Reload and try again.");
+                }
+
+                // Everything is read again. The pause differs, so that the same two do not collide again.
+                db.ChangeTracker.Clear();
+                await Task.Delay(Random.Shared.Next(10, 50) * attempt, cancellationToken);
+            }
         }
     }
 
@@ -51,14 +66,17 @@ internal sealed class UserAdministration(AppDbContext db, UserManager<AppUser> u
             return false;
         }
 
-        (await users.RemoveFromRolesAsync(user, await users.GetRolesAsync(user))).ThrowIfFailed();
+        var before = await users.GetRolesAsync(user);
+        (await users.RemoveFromRolesAsync(user, before)).ThrowIfFailed();
         (await users.AddToRoleAsync(user, role)).ThrowIfFailed();
 
         if (role == Roles.Customer && !await db.Customers.AnyAsync(customer => customer.UserId == userId, cancellationToken))
         {
             db.Customers.Add(Customer.For(userId));
-            await db.SaveChangesAsync(cancellationToken);
         }
+
+        audit.Add("ChangeRole", Subjects.User, userId, $"{string.Join(", ", before)} to {role}");
+        await db.SaveChangesAsync(cancellationToken);
 
         if (!await db.UserRoles.AnyAsync(userRole => db.Roles.Any(
             r => r.Id == userRole.RoleId && r.Name == Roles.Admin), cancellationToken))

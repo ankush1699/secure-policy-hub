@@ -1,0 +1,53 @@
+# The same application on SQL Server instead of PostgreSQL:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.sqlserver.yml up --build --wait
+#
+# The connections accept the server's self-signed certificate, which is fine only because they never
+# leave the Docker network.
+services:
+  postgres:
+    profiles: [unused]
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQLSERVER_SA_PASSWORD:?Run scripts/init-env.sh first}
+      MSSQL_MEMORY_LIMIT_MB: 2048
+    volumes: [sqlserver-data:/var/opt/mssql]
+    healthcheck:
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=$$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -U sa -Q 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Creates the database and its two logins, then exits.
+  sqlserver-setup:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    entrypoint: ["/opt/mssql-tools18/bin/sqlcmd", "-C", "-b", "-S", "sqlserver", "-U", "sa", "-i", "/roles.sql"]
+    environment:
+      DATABASE: policyhub
+      SQLCMDPASSWORD: ${SQLSERVER_SA_PASSWORD}
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    volumes: ["./api/database/sqlserver-roles.sql:/roles.sql:ro"]
+    depends_on:
+      sqlserver: { condition: service_healthy }
+
+  migrate:
+    environment:
+      Database__Provider: SqlServer
+      ConnectionStrings__Database: Server=sqlserver;Database=policyhub;User ID=policyhub_owner;Password=${OWNER_DB_PASSWORD};TrustServerCertificate=True
+    depends_on: !override
+      sqlserver-setup: { condition: service_completed_successfully }
+
+  api:
+    environment:
+      Database__Provider: SqlServer
+      ConnectionStrings__Database: Server=sqlserver;Database=policyhub;User ID=policyhub_app;Password=${APP_DB_PASSWORD};TrustServerCertificate=True
+
+volumes:
+  sqlserver-data:

@@ -35,6 +35,11 @@ Only controls that exist today are listed. Tests are in `api/tests/SecurePolicyH
 | Stored cross-site scripting | Angular shows user text as text; Content Security Policy as a second layer | `claim-detail-page.ts`, `nginx.conf` | `web/e2e/claims.spec.ts` |
 | Secrets or personal data in logs | Logs hold IDs only | `AuthService.cs` | `BrokenAuthenticationTests.Logs_contain_no_password_token_or_email` |
 | Attacker controls the API's database connection | The API's role cannot change tables, roles or migration history | `postgres-roles.sh`, grants in each migration | `DatabaseRoleTests` |
+| A query without an ownership filter (API1) | PostgreSQL row-level security on six tables | `DatabaseDepth` migration, `RowSecurityInterceptor.cs` | `RowLevelSecurityTests` (removes the application's checks and tries the attack, with and without row security) |
+| The wrong columns change | Triggers limit which columns each role may change in claims and policies (PostgreSQL) | `DatabaseDepth` migration | `RowLevelSecurityTests.A_customer_cannot_decide_or_improve_their_own_records` |
+| Missing or altered evidence | Audit log. The API's role can add and read events, not change or delete them. | `AuditLog.cs`, grants in both migrations | `AuditTests`, `DatabaseRoleTests.Evidence_cannot_be_changed_or_removed` |
+| Refused access goes unnoticed | Every `403` and `404` of a signed-in caller becomes an audit event | `DeniedAccessMiddleware.cs` | `AuditTests.Asking_for_someone_elses_policy_leaves_a_trace` |
+| SQL injection in the report | Typed parameters into a function or stored procedure without dynamic SQL | `ClaimsReport.cs` | `ClaimsReportTests.An_unusable_period_is_refused` (integration) |
 | Known vulnerable packages | The build fails on a vulnerable NuGet package, indirect ones included | `Directory.Packages.props` | The build itself |
 | Container break-out | Unprivileged users, no Linux capabilities, read-only API file system | `docker-compose.yml`, Dockerfiles | None; checked by reading |
 | Leaked secrets in the repository | `.env` is generated with random values and ignored by Git | `scripts/init-env.sh` | None; checked by reading |
@@ -47,10 +52,14 @@ CodeQL and GitHub secret scanning are free for public repositories. On a private
 ## Known limits
 
 - **Registration shows whether an address is taken.** The usual fix is to always give the same answer and to send the details by email: a confirmation link to a new address, a notice to a known one. The app has no email service, and the same answer without an email would leave a real user stuck. The strict rate limit slows down anyone who tries a list of addresses.
-- **An access token works until it expires**, up to 10 minutes after signing out or a role change. Checking the database on every request would close that gap and cost a query each time.
+- **An access token works until it expires**, up to 10 minutes after signing out or a role change. On PostgreSQL, a removed role already stops working for customer, policy, claim and audit data. Checking the database on every request would close that gap and cost a query each time.
 - **Anyone can lock an account for 15 minutes** by failing five times on purpose. Existing sessions keep working.
 - **Rate limits are counted in memory**, per API instance. Several instances would need a shared store.
 - **Passwords are not compared with lists of leaked ones.**
+- **Row-level security stops mistakes, not an attacker with full control of the API's database connection.** The API names the current user itself and may write `UserRoles`. Such an attacker could act as anyone. They still could not edit the audit log or switch the rules off.
+- **Row-level security exists in PostgreSQL only.** On SQL Server the application's two checks are the only ones.
+- **Adjusters can see slightly more at database level than in the application:** any claim that has a decision, not only those waiting for a second one. The order of the steps in a claim's life is checked by the application, not the database.
+- **The audit log has no end.** Nothing archives old events, and whoever owns the tables could still change them. Copying events to a separate system would close that gap.
 - **Uploaded files are not scanned for viruses.** The check proves that a file starts like a PDF or image, not that it is harmless. A real system would pass each file to a scanner before anyone can open it.
 - **Two approvals do not stop two people who plan it together.**
 - **A claim waits if its reviewer leaves.** Nobody can take over a claim from another adjuster yet.

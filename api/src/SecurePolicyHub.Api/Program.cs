@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -6,8 +7,12 @@ using Scalar.AspNetCore;
 using SecurePolicyHub.Api;
 using SecurePolicyHub.Api.Middleware;
 using SecurePolicyHub.Api.Security;
+using SecurePolicyHub.Application;
 using SecurePolicyHub.Infrastructure;
 using SecurePolicyHub.Infrastructure.Identity;
+
+// Numbers and dates look the same on every server, whatever its language settings.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +26,8 @@ builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(console => console.IncludeScopes = true);
 
 builder.Services.AddInfrastructure();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IRequestContext, HttpRequestContext>();
 builder.Services.AddControllers(options => options.AllowEmptyInputInBodyModelBinding = false)
     .AddJsonOptions(options =>
     {
@@ -99,6 +106,7 @@ app.UseAuthentication();
 
 // After authentication, so that signed-in callers are counted per user instead of per address.
 app.UseRateLimiter();
+app.UseMiddleware<DeniedAccessMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

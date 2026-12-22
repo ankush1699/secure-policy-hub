@@ -80,6 +80,18 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'admin/audit',
+        title: 'Audit log | SecurePolicyHub',
+        canActivate: [roleGuard('Admin')],
+        loadComponent: () => import('./features/admin/audit-page').then((m) => m.AuditPage),
+      },
+      {
+        path: 'admin/claims-report',
+        title: 'Claims report | SecurePolicyHub',
+        canActivate: [roleGuard('Admin')],
+        loadComponent: () => import('./features/admin/claims-report-page').then((m) => m.ClaimsReportPage),
+      },
+      {
         path: 'admin/customers',
         title: 'Customers | SecurePolicyHub',
         canActivate: [roleGuard('Admin')],

@@ -33,6 +33,15 @@ Then, for phase 4:
 20. `api/tests/SecurePolicyHub.SecurityTests/BusinessFlowTests.cs`: the races.
 21. `web/src/app/features/claims/claim-detail-page.ts`: buttons that come from the API.
 
+Then, for phase 5:
+
+22. `api/src/SecurePolicyHub.Migrations.Postgres/Migrations/*_DatabaseDepth.cs`: the row rules. The most important SQL in the project.
+23. `api/src/SecurePolicyHub.Infrastructure/Database/`: provider choice, the interceptor, error codes.
+24. `api/tests/SecurePolicyHub.SecurityTests/RowLevelSecurityTests.cs`: start with the first test.
+25. `api/src/SecurePolicyHub.Infrastructure/Auditing/` and `Api/Middleware/DeniedAccessMiddleware.cs`.
+26. `api/src/SecurePolicyHub.Migrations.SqlServer/Migrations/*_Initial.cs`: scroll to `CREATE PROCEDURE`.
+27. `docs/query-tuning.md`.
+
 ## If you know Spring Boot
 
 | Spring Boot | ASP.NET Core | Where |
@@ -65,6 +74,10 @@ Then, for phase 4:
 | `MultipartFile` | `IFormFile` | `ClaimsController.cs` |
 | `@RequestHeader("Idempotency-Key")` | `[FromHeader(Name = "Idempotency-Key")]` | `ClaimsController.cs` |
 | `@EntityGraph`, `JOIN FETCH` | `Include`, with `AsSingleQuery` or `AsSplitQuery` | `ClaimService.cs` |
+| Hibernate dialect, `spring.datasource.url` | EF Core provider: `UseNpgsql`, `UseSqlServer` | `DatabaseSelection.cs` |
+| Hibernate `StatementInspector`, Hikari `connectionInitSql` | `DbConnectionInterceptor` | `RowSecurityInterceptor.cs` |
+| `@Procedure`, `@Query(nativeQuery = true)` | `Database.SqlQuery<T>($"...")` | `ClaimsReport.cs` |
+| `@Retryable` | A loop, here | `UserAdministration.cs` |
 | Maven parent POM | `Directory.Build.props`, `Directory.Packages.props` | `api/` |
 
 Service lifetimes differ from Spring's default singleton. **Singleton** lives as long as the app, **scoped** for one request, **transient** for each use. `DbContext` is scoped, because it tracks the changes of one unit of work and is not thread-safe.
@@ -109,7 +122,7 @@ Service lifetimes differ from Spring's default singleton. **Singleton** lives as
 
 **What is BOLA?** Broken object level authorization, also called IDOR: you are signed in, you change the ID in the address, and you see someone else's record. It is first in the OWASP API list, because a role check does not notice it. "Is a customer" is true for the attacker too.
 
-**Why check twice?** The query is limited to the caller's records, and a handler checks the loaded record again. If someone later writes a query without the limit, the handler still refuses. Phase 5 adds a third layer inside the database.
+**Why check twice?** The query is limited to the caller's records, and a handler checks the loaded record again. If someone later writes a query without the limit, the handler still refuses. PostgreSQL's row-level security is a third layer.
 
 **Why `404` and not `403`?** `403` would confirm that the record exists.
 
@@ -140,3 +153,29 @@ Service lifetimes differ from Spring's default singleton. **Singleton** lives as
 **Why not check the `Content-Type` of an upload?** The sender chooses it, like the file name. The first bytes are harder to fake and still be useful. They are not proof either, which is why files are only ever downloaded and why a real system adds a virus scanner.
 
 **Why does the API send the list of possible actions?** Otherwise the rules exist twice, in C# and in TypeScript, and drift apart. The list is only for the screen. The API checks every step again.
+
+### Phase 5: database depth
+
+**What is row-level security?** The database adds a condition to every query on a table, depending on who asks. The application cannot forget it, because it is not in the application.
+
+**How does the database know who the user is, if everyone shares one database login?** The API sets a session variable after opening each connection, and the rules read it.
+
+**What is the danger with connection pools?** A connection is reused by the next request. If the variable were set only for signed-in users, an anonymous request could inherit the previous user. So it is set every time, also to an empty value.
+
+**Why must the API not own the tables?** PostgreSQL does not apply the rules to a table's owner. The migrator connects as the owner, the API as another role.
+
+**So would it stop SQL injection?** Only partly. An attacker who can run any SQL can also set the variable to another user. It is a safety net for programming mistakes. The grants are what limits an attacker.
+
+**What is `SECURITY DEFINER`?** A function that runs with the rights of its owner, like `setuid` on Linux. The claims report uses it to return totals over rows the caller may not see. Such a function must check the caller itself and fix its `search_path`, or someone could trick it into using their own table.
+
+**Row security limits rows. What about columns?** A rule sees the new row but cannot compare it with the old one. A `BEFORE UPDATE` trigger sees both, so triggers decide which columns each role may change.
+
+**Why is the audit event saved in the same transaction as the change?** Otherwise a crash between the two leaves a change without a trace, or a trace of something that never happened.
+
+**What was different on SQL Server?** Three things. Error codes for the same situations. By default readers wait for writers, so the database uses `READ_COMMITTED_SNAPSHOT`, as PostgreSQL always does. And serializable transactions use locks: two unrelated role changes at the same moment ended in a deadlock. The browser tests found that. The code now retries, which is the normal answer to a cancelled transaction.
+
+**Why a stored procedure?** It keeps the calculation next to the data and gives the API one thing it may run. The price is logic outside the C# code, with its own tests and deployment. For most queries here LINQ is the better choice.
+
+**Is a stored procedure safe from SQL injection?** Only if it does not build SQL from its parameters. This one does not.
+
+**How do you read a query plan?** From the inside out. Look for a `Seq Scan` that removes many rows, a `Sort` that an index could avoid, and compare the estimated with the actual number of rows.

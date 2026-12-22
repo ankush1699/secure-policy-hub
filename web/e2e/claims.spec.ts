@@ -81,4 +81,11 @@ test('a large claim needs two adjusters and a script in its text stays text', as
   await customer.reload();
   await expect(customer.getByText('Approved', { exact: true })).toBeVisible();
   await expect(customer.getByText(`Fiona ${tag}`)).toHaveCount(0);
+
+  await page.goto('/admin/claims-report');
+  await expect(page.getByRole('cell', { name: 'Home' })).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/admin/audit');
+  await expect(page.getByRole('row').filter({ hasText: `Sam ${tag}` }).filter({ hasText: 'ApproveClaim' })).toHaveCount(1);
+  await expectAccessible(page);
 });

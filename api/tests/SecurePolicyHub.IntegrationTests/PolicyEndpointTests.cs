@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using SecurePolicyHub.Api.Controllers;
@@ -64,8 +65,8 @@ public class PolicyEndpointTests(ApiFactory api) : IClassFixture<ApiFactory>
     {
         var scenario = await PolicyScenario.CreateAsync(api);
         var policy = await scenario.PolicyAsync();
-        await ApiFactory.SqlAsync(api.OwnerConnectionString,
-            """UPDATE "Policies" SET "StartDate" = '2020-01-01', "EndDate" = '2021-01-01' WHERE "Id" = $1""", policy.Id);
+        await api.Database.SqlAsync(api.Database.Owner,
+            """UPDATE "Policies" SET "StartDate" = '2020-01-01', "EndDate" = '2021-01-01' WHERE "Id" = @p1""", policy.Id);
 
         var expired = await scenario.Customer.GetAsync<PagedResponse<PolicyResponse>>("/api/v1/policies?status=Expired");
         var active = await scenario.Customer.GetAsync<PagedResponse<PolicyResponse>>("/api/v1/policies?status=Active");
@@ -148,9 +149,9 @@ public class PolicyEndpointTests(ApiFactory api) : IClassFixture<ApiFactory>
         var user = await api.CreateUserAsync(Roles.Adjuster);
 
         await admin.PutJsonAsync($"/api/v1/admin/users/{user.Id}/role", new ChangeRoleRequest(Roles.Customer));
-        var count = await ApiFactory.SqlAsync(
-            api.OwnerConnectionString, """SELECT count(*) FROM "Customers" WHERE "UserId" = $1""", user.Id);
+        var count = await api.Database.SqlAsync(
+            api.Database.Owner, """SELECT count(*) FROM "Customers" WHERE "UserId" = @p1""", user.Id);
 
-        Assert.Equal(1L, count);
+        Assert.Equal(1, Convert.ToInt32(count, CultureInfo.InvariantCulture));
     }
 }

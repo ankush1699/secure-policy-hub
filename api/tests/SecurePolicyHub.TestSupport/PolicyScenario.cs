@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using SecurePolicyHub.Api.Controllers;
 using SecurePolicyHub.Domain;
 using SecurePolicyHub.Domain.Policies;
-using SecurePolicyHub.Infrastructure;
 
 namespace SecurePolicyHub.TestSupport;
 
@@ -17,8 +15,7 @@ public sealed record PolicyScenario(HttpClient Agent, HttpClient Customer, TestU
         var agent = await api.CreateUserAsync(Roles.Agent);
         var customer = await api.CreateUserAsync(Roles.Customer, customerName);
 
-        await using var scope = api.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var db = api.Database.CreateOwnerContext();
         var record = await db.Customers.SingleAsync(c => c.UserId == customer.Id);
         record.AssignTo(agent.Id);
         await db.SaveChangesAsync();

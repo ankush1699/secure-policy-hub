@@ -19,6 +19,7 @@ Only `web` is published to the host. The API and the database are reachable only
 flowchart TD
   Api --> Infrastructure --> Application --> Domain
   Migrator --> Migrations.Postgres --> Infrastructure
+  Migrator --> Migrations.SqlServer --> Infrastructure
 ```
 
 | Project | Holds | May depend on |
@@ -26,7 +27,7 @@ flowchart TD
 | `Domain` | Business rules in plain C# | Nothing |
 | `Application` | Use cases and the interfaces they need | Domain |
 | `Infrastructure` | EF Core, ASP.NET Core Identity, token signing and everything else that talks to the outside | Application |
-| `Migrations.Postgres` | Database schema changes | Infrastructure |
+| `Migrations.Postgres`, `Migrations.SqlServer` | Database schema changes for each product | Infrastructure |
 | `Migrator` | A small console program that updates the schema and creates the first administrator | Infrastructure, Migrations |
 | `Api` | HTTP: controllers, middleware, authorization, startup | Infrastructure |
 
@@ -88,9 +89,10 @@ flowchart LR
   Q --> H{PolicyAccessHandler: owner or agent?}
   H -->|no| N
   H -->|yes| O[Domain rules, then save if the version still matches]
+  Q -.- R2[(PostgreSQL adds its own row rules to every query)]
 ```
 
-The same two checks protect claims, with `ClaimService.VisibleTo` and `ClaimAccessHandler`.
+Every `403` and `404` is written to the audit log. The same two checks protect claims, with `ClaimService.VisibleTo` and `ClaimAccessHandler`.
 
 ## Life of a claim
 
@@ -120,4 +122,10 @@ dotnet tool install --global dotnet-ef --version '10.0.*'
 cd api && dotnet ef migrations add NameOfTheChange --project src/SecurePolicyHub.Migrations.Postgres --startup-project src/SecurePolicyHub.Migrator
 ```
 
-Then add `GRANT` statements for any new table to the migration. A table without them is closed to the API.
+The same for SQL Server:
+
+```bash
+cd api && dotnet ef migrations add NameOfTheChange --project src/SecurePolicyHub.Migrations.SqlServer --startup-project src/SecurePolicyHub.Migrator -- SqlServer
+```
+
+Then add `GRANT` statements for any new table to the migration. A table without them is closed to the API. In PostgreSQL, a table with customer data also needs row security rules.

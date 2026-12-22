@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using SecurePolicyHub.Api.Controllers;
 using SecurePolicyHub.Domain;
 using SecurePolicyHub.Infrastructure;
@@ -23,14 +22,14 @@ public sealed record TestUser(Guid Id, string Email, string Role)
 }
 
 /// <summary>
-/// Runs the real API in memory, in Production mode, against a real PostgreSQL database. As in
+/// Runs the real API in memory, in Production mode, against a real database. As in
 /// production, the schema is created by the migrator and the API connects with its limited role.
 /// </summary>
 public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string AllowedOrigin = "https://app.example.test";
 
-    private (string Superuser, string Owner, string App) _database;
+    private TestDatabase? _database;
 
     public ApiFactory() => ClientOptions.BaseAddress = new Uri("https://localhost");
 
@@ -41,13 +40,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public string DocumentsDirectory { get; } = Path.Combine(Path.GetTempPath(), $"documents-{Guid.NewGuid():N}");
 
-    public string OwnerConnectionString => _database.Owner;
-
-    public string AppConnectionString => _database.App;
+    public TestDatabase Database => _database ?? throw new InvalidOperationException("Not initialized.");
 
     public async ValueTask InitializeAsync()
     {
-        _database = await PostgresServer.CreateDatabaseAsync();
+        _database = await TestDatabase.CreateAsync();
         await RunMigratorAsync();
     }
 
@@ -56,7 +53,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
             .AddInMemoryCollection(settings.Select(setting => KeyValuePair.Create(setting.Key, (string?)setting.Value))
-                .Append(new("ConnectionStrings:Database", _database.Owner)))
+                .Append(new("ConnectionStrings:Database", Database.Owner))
+                .Append(new("Database:Provider", Database.Provider.ToString())))
             .Build());
         services.AddLogging();
         services.AddInfrastructure();
@@ -99,20 +97,6 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public async Task<HttpClient> SignInAsNewAsync(string role) => await SignInAsync(await CreateUserAsync(role));
 
-    /// <summary>Runs SQL directly, outside the API.</summary>
-    public static async Task<object?> SqlAsync(string connectionString, string sql, params object[] parameters)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
-        await using var command = new NpgsqlCommand(sql, connection);
-        foreach (var parameter in parameters)
-        {
-            command.Parameters.Add(new NpgsqlParameter { Value = parameter });
-        }
-
-        return await command.ExecuteScalarAsync();
-    }
-
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
@@ -128,7 +112,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Production");
-        builder.UseSetting("ConnectionStrings:Database", _database.App);
+        builder.UseSetting("ConnectionStrings:Database", Database.App);
+        builder.UseSetting("Database:Provider", Database.Provider.ToString());
         builder.UseSetting("Cors:AllowedOrigins:0", AllowedOrigin);
         builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(SigningKey.ExportPkcs8PrivateKey()));
 

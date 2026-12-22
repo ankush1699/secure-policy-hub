@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SecurePolicyHub.Domain/SecurePolicyHub.Domain.csproj" />
+    <Project Path="src/SecurePolicyHub.Application/SecurePolicyHub.Application.csproj" />
+    <Project Path="src/SecurePolicyHub.Infrastructure/SecurePolicyHub.Infrastructure.csproj" />
+    <Project Path="src/SecurePolicyHub.Migrations.Postgres/SecurePolicyHub.Migrations.Postgres.csproj" />
+    <Project Path="src/SecurePolicyHub.Api/SecurePolicyHub.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SecurePolicyHub.TestSupport/SecurePolicyHub.TestSupport.csproj" />
+    <Project Path="tests/SecurePolicyHub.UnitTests/SecurePolicyHub.UnitTests.csproj" />
+    <Project Path="tests/SecurePolicyHub.IntegrationTests/SecurePolicyHub.IntegrationTests.csproj" />
+    <Project Path="tests/SecurePolicyHub.SecurityTests/SecurePolicyHub.SecurityTests.csproj" />
+  </Folder>
+</Solution>

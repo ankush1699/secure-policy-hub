@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SecurePolicyHub.Infrastructure/SecurePolicyHub.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

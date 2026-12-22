@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: Generated files are up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { global-json-file: api/global.json }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: dotnet build src/SecurePolicyHub.Api -c Release
+        working-directory: api
+      - run: npm ci && npm run generate:api
+        working-directory: web
+      - name: Compare with the committed files
+        id: compare
+        run: |
+          git add -A --intent-to-add api/openapi web/src/app/core/api
+          git diff --exit-code -- api/openapi web/src/app/core/api
+      - name: Offer the correct files for download
+        if: failure() && steps.compare.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-files
+          path: |
+            api/openapi
+            web/src/app/core/api
+
+  api:
+    name: API tests (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [UnitTests, IntegrationTests, SecurityTests]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { global-json-file: api/global.json }
+      - run: dotnet test tests/SecurePolicyHub.${{ matrix.suite }} -c Release --logger "console;verbosity=normal"
+        working-directory: api
+
+  web:
+    name: Web lint, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+        working-directory: web
+      - run: npm run lint
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+
+  stack:
+    name: Clean clone starts with Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: ./scripts/init-env.sh
+      - run: docker compose up --build --wait --wait-timeout 180
+      - name: Web page, API and database answer through one address
+        run: |
+          curl -fsS http://localhost:8081/api/v1/system/status | tee status.json
+          grep -q '"databaseAvailable":true' status.json
+          curl -fsS -D headers.txt http://localhost:8081/ -o page.html
+          grep -qi 'content-security-policy' headers.txt
+          ! grep -q 'CSP_NONCE' page.html
+          curl -fsS -D api-headers.txt http://localhost:8081/api/v1/system/status -o /dev/null
+          ! grep -qi '^server: nginx/' api-headers.txt
+      - if: failure()
+        run: docker compose logs

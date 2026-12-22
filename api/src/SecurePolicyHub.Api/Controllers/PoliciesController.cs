@@ -51,13 +51,15 @@ public sealed record PolicyResponse(
     PolicyStatus Status,
     decimal Premium,
     decimal CoverageLimit,
+    decimal RemainingCoverage,
     DateOnly StartDate,
     DateOnly EndDate,
     int Version)
 {
     internal static PolicyResponse From(PolicyDetails policy) => new(
         policy.Id, policy.Number, policy.Customer.Id, policy.Customer.Name, policy.Terms.Type, policy.Status,
-        policy.Terms.Premium, policy.Terms.CoverageLimit, policy.Terms.StartDate, policy.Terms.EndDate, policy.Version);
+        policy.Terms.Premium, policy.Terms.CoverageLimit, policy.RemainingCoverage,
+        policy.Terms.StartDate, policy.Terms.EndDate, policy.Version);
 }
 
 [ApiController]

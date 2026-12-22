@@ -14,6 +14,8 @@ ENTRYPOINT ["dotnet", "SecurePolicyHub.Migrator.dll"]
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS api
 WORKDIR /app
 COPY --from=build /app/api .
+# A new volume takes over the owner of the directory it is mounted on.
+RUN mkdir -p /data/documents && chown $APP_UID /data/documents
 # The base image defines this unprivileged user.
 USER $APP_UID
 EXPOSE 8080

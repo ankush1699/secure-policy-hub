@@ -50,10 +50,32 @@ export const routes: Routes = [
             loadComponent: () => import('./features/policies/policy-detail-page').then((m) => m.PolicyDetailPage),
           },
           {
+            path: ':id/claim',
+            title: 'File a claim | SecurePolicyHub',
+            canActivate: [roleGuard('Customer')],
+            loadComponent: () => import('./features/claims/claim-form-page').then((m) => m.ClaimFormPage),
+          },
+          {
             path: ':id/edit',
             title: 'Edit policy | SecurePolicyHub',
             canActivate: [roleGuard('Agent')],
             loadComponent: () => import('./features/policies/policy-form-page').then((m) => m.PolicyFormPage),
+          },
+        ],
+      },
+      {
+        path: 'claims',
+        canActivate: [roleGuard('Customer', 'Adjuster')],
+        children: [
+          {
+            path: '',
+            title: 'Claims | SecurePolicyHub',
+            loadComponent: () => import('./features/claims/claim-list-page').then((m) => m.ClaimListPage),
+          },
+          {
+            path: ':id',
+            title: 'Claim | SecurePolicyHub',
+            loadComponent: () => import('./features/claims/claim-detail-page').then((m) => m.ClaimDetailPage),
           },
         ],
       },

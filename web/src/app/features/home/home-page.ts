@@ -26,6 +26,18 @@ const TASKS: readonly Task[] = [
     roles: ['Agent'],
   },
   {
+    title: 'Claims',
+    text: 'Follow your claims and add documents.',
+    link: '/claims',
+    roles: ['Customer'],
+  },
+  {
+    title: 'Claims',
+    text: 'Review new claims and decide on them.',
+    link: '/claims',
+    roles: ['Adjuster'],
+  },
+  {
     title: 'Customers',
     text: 'Choose which agent looks after which customer.',
     link: '/admin/customers',

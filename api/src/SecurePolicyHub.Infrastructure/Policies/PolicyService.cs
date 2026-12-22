@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using SecurePolicyHub.Application;
 using SecurePolicyHub.Application.Policies;
@@ -10,8 +9,6 @@ namespace SecurePolicyHub.Infrastructure.Policies;
 
 internal sealed class PolicyService(AppDbContext db, TimeProvider time) : IPolicyService
 {
-    private const string NumberAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-
     private DateOnly Today => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
 
     public async Task<PagedResult<PolicyDetails>> ListAsync(
@@ -46,7 +43,7 @@ internal sealed class PolicyService(AppDbContext db, TimeProvider time) : IPolic
             return null;
         }
 
-        var policy = Policy.Draft(NewNumber(), customerId, terms, time.GetUtcNow());
+        var policy = Policy.Draft(RandomNumbers.New("POL"), customerId, terms, time.GetUtcNow());
         db.Policies.Add(policy);
         await db.SaveChangesAsync(cancellationToken);
         return await FindAsync(caller, policy.Id, cancellationToken);
@@ -175,12 +172,10 @@ internal sealed class PolicyService(AppDbContext db, TimeProvider time) : IPolic
         new CustomerSummary(row.Customer.Id, row.CustomerName),
         row.Policy.StatusOn(Today),
         new PolicyTerms(row.Policy.Type, row.Policy.Premium, row.Policy.CoverageLimit, row.Policy.StartDate, row.Policy.EndDate),
+        row.Policy.CoverageLimit - row.Policy.ClaimedAmount,
         row.Policy.Version,
         row.Customer.UserId,
         row.Customer.AgentId);
-
-    // Random and not counted up, so that a number does not reveal how many policies there are.
-    private static string NewNumber() => "POL-" + RandomNumberGenerator.GetString(NumberAlphabet, 10);
 
     private sealed record Row(Policy Policy, Customer Customer, string CustomerName);
 }

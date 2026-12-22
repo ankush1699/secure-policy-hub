@@ -39,6 +39,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public CapturedLogs Logs { get; } = new();
 
+    public string DocumentsDirectory { get; } = Path.Combine(Path.GetTempPath(), $"documents-{Guid.NewGuid():N}");
+
     public string OwnerConnectionString => _database.Owner;
 
     public string AppConnectionString => _database.App;
@@ -115,6 +117,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         SigningKey.Dispose();
+        if (Directory.Exists(DocumentsDirectory))
+        {
+            Directory.Delete(DocumentsDirectory, recursive: true);
+        }
+
         GC.SuppressFinalize(this);
     }
 
@@ -124,6 +131,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Database", _database.App);
         builder.UseSetting("Cors:AllowedOrigins:0", AllowedOrigin);
         builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(SigningKey.ExportPkcs8PrivateKey()));
+
+        builder.UseSetting("Documents:Directory", DocumentsDirectory);
 
         // All tests share one address. RateLimitTests lowers these again.
         builder.UseSetting("RateLimits:Credentials", "100000");

@@ -42,6 +42,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.ConfigureOptions<JwtBearerSetup>();
 builder.Services.AddAuthorization(AccessPolicies.Configure);
 builder.Services.AddSingleton<IAuthorizationHandler, PolicyAccessHandler>();
+builder.Services.AddSingleton<IAuthorizationHandler, ClaimAccessHandler>();
 builder.Services.AddSingleton(provider =>
     provider.GetRequiredService<IConfiguration>().GetSection("RateLimits").Get<RateLimitSettings>() ?? new RateLimitSettings());
 builder.Services.AddRateLimiter(RateLimits.Configure);

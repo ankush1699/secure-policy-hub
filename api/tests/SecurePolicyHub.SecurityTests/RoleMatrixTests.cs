@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -36,6 +37,15 @@ public class RoleMatrixTests(ApiFactory api) : IClassFixture<ApiFactory>
         ["POST api/v1/policies/{id:guid}/quote"] = [Roles.Agent],
         ["POST api/v1/policies/{id:guid}/activate"] = [Roles.Agent],
         ["POST api/v1/policies/{id:guid}/cancel"] = [Roles.Agent],
+        ["POST api/v1/policies/{policyId:guid}/claims"] = [Roles.Customer],
+        ["GET api/v1/claims"] = [Roles.Customer, Roles.Adjuster],
+        ["GET api/v1/claims/{id:guid}"] = [Roles.Customer, Roles.Adjuster],
+        ["POST api/v1/claims/{id:guid}/review"] = [Roles.Adjuster],
+        ["POST api/v1/claims/{id:guid}/approve"] = [Roles.Adjuster],
+        ["POST api/v1/claims/{id:guid}/reject"] = [Roles.Adjuster],
+        ["POST api/v1/claims/{id:guid}/pay"] = [Roles.Adjuster],
+        ["POST api/v1/claims/{id:guid}/documents"] = [Roles.Customer],
+        ["GET api/v1/claims/{id:guid}/documents/{documentId:guid}"] = [Roles.Customer, Roles.Adjuster],
         ["GET api/v1/customers"] = [Roles.Agent],
         ["GET api/v1/admin/customers"] = [Roles.Admin],
         ["PUT api/v1/admin/customers/{id:guid}/agent"] = [Roles.Admin],
@@ -86,8 +96,13 @@ public class RoleMatrixTests(ApiFactory api) : IClassFixture<ApiFactory>
     private static HttpRequestMessage RequestFor(string endpoint)
     {
         var (method, route) = (endpoint.Split(' ')[0], endpoint.Split(' ')[1]);
-        var request = new HttpRequestMessage(new HttpMethod(method), "/" + route.Replace("{id:guid}", Guid.NewGuid().ToString()));
-        if (method != "GET")
+        var request = new HttpRequestMessage(new HttpMethod(method), "/" + Regex.Replace(route, @"\{\w+:guid\}", _ => Guid.NewGuid().ToString()));
+        if (method == "POST" && route.EndsWith("/documents", StringComparison.Ordinal))
+        {
+            // Routing picks this endpoint only for form uploads.
+            request.Content = new MultipartFormDataContent { { new ByteArrayContent([1]), "file", "a.pdf" } };
+        }
+        else if (method != "GET")
         {
             request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
         }

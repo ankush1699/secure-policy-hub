@@ -10,7 +10,7 @@ on:
     paths:
       - "**/Dockerfile"
       - docker-compose.yml
-      - web/nginx.conf
+      - web/nginx.conf.template
       - web/src/index.html
       - api/Directory.Packages.props
       - web/package-lock.json

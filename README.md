@@ -29,6 +29,12 @@ Stop with `docker compose down`. Add `-v` to delete the data as well.
 
 **Coming from an older version?** Run `./scripts/init-env.sh` again. It adds new values to `.env` and keeps the existing ones.
 
+To start with example people, policies and claims, add the demo file. The accounts are listed in [the demo script](docs/demo-video.md).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up --build --wait
+```
+
 To run on SQL Server instead, see [End to end, phase 5](docs/END_TO_END.md#phase-5-database-depth).
 
 ## Develop
@@ -43,7 +49,7 @@ Requires the .NET 10 SDK and Node 24. Codespaces has both.
 | Run them on SQL Server | `TEST_DATABASE=SqlServer dotnet test api/tests/SecurePolicyHub.SecurityTests --filter Database!=Postgres` |
 | Install web packages | `npm --prefix web ci` |
 | Lint, test, build the web app | `npm --prefix web run lint`, `npm --prefix web test`, `npm --prefix web run build` |
-| Browser tests against the running Compose stack | `npm --prefix web run e2e` |
+| Browser tests against the running Compose stack | `npm --prefix web run e2e`. Start the stack with `CREDENTIAL_ATTEMPTS_PER_MINUTE=1000` first, because the tests sign in often. |
 | Add a migration after changing the model | see [Architecture](docs/architecture.md#database-changes) |
 | Regenerate the Angular API types | build the API, then `npm --prefix web run generate:api` |
 
@@ -57,4 +63,6 @@ Requires the .NET 10 SDK and Node 24. Codespaces has both.
 | [Threat model](docs/threat-model.md) | What could go wrong, what is done about it, what is left |
 | [Walkthrough](docs/walkthrough.md) | Reading order, Spring Boot comparisons, interview questions |
 | [Query tuning](docs/query-tuning.md) | One slow query, with plans before and after |
+| [Deployment](docs/deployment.md) | How to run it in Azure, with cost and limits. Not deployed yet. |
+| [Demo video script](docs/demo-video.md) | Four minutes, step by step |
 | [Decisions](docs/adr/) | One record per major decision |

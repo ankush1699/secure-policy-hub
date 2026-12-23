@@ -28,6 +28,7 @@ add MFA_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 
 add FIRST_ADMIN_EMAIL "admin@example.test"
 add FIRST_ADMIN_PASSWORD "$(openssl rand -hex 12)"
+add DEMO_PASSWORD "$(openssl rand -hex 12)"
 
 # In GitHub Codespaces the browser uses a forwarded address, which the API has to trust.
 if [[ -n "${CODESPACE_NAME:-}" ]]; then

@@ -7,7 +7,9 @@ using SecurePolicyHub.Migrator;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddInfrastructure();
 builder.Services.AddScoped<DatabaseSetup>();
+builder.Services.AddScoped<DemoData>();
 
 using var host = builder.Build();
 await using var scope = host.Services.CreateAsyncScope();
 await scope.ServiceProvider.GetRequiredService<DatabaseSetup>().RunAsync(CancellationToken.None);
+await scope.ServiceProvider.GetRequiredService<DemoData>().AddAsync(CancellationToken.None);

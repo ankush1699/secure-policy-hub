@@ -82,6 +82,22 @@ jobs:
       - run: npm run build
         working-directory: web
 
+  infrastructure:
+    name: Azure files and scripts are valid
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Compile the Bicep files, with warnings as errors
+        run: |
+          for file in infra/*.bicep; do
+            echo "$file"
+            az bicep build --file "$file" --stdout 2> messages.txt > /dev/null || { cat messages.txt; exit 1; }
+            if grep -E 'Warning|Error' messages.txt; then exit 1; fi
+          done
+      - run: shellcheck infra/*.sh scripts/*.sh api/database/*.sh
+
   stack:
     name: Clean clone starts with Docker Compose
     runs-on: ubuntu-latest

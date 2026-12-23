@@ -229,7 +229,7 @@ The API's database role can insert decisions and document records but not change
 | A program is uploaded as `invoice.pdf` | Trust the name; trust the content type; read the content | Read the first bytes and compare with the name | `DocumentCheck.cs` | `A_disguised_file_is_refused_and_not_stored` |
 | The file name leads outside the directory | Clean the name; do not use it | The name is never used as a path | `FileDocumentStore.cs` | `A_path_in_the_name_does_not_leave_the_directory` |
 | An uploaded file runs as a page on our address | Show it in the browser; download only | Download only, with the type we detected | `ClaimsController.GetDocument` | `A_document_can_be_uploaded_and_downloaded_unchanged` |
-| A script hidden in the description runs for the adjuster | Clean the text; show it as text | Angular shows it as text, and the Content Security Policy blocks inline code | `claim-detail-page.ts`, `nginx.conf` | `claims.spec.ts` |
+| A script hidden in the description runs for the adjuster | Clean the text; show it as text | Angular shows it as text, and the Content Security Policy blocks inline code | `claim-detail-page.ts`, `nginx.conf.template` | `claims.spec.ts` |
 
 ### Try it
 

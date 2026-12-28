@@ -1,6 +1,6 @@
 # SecurePolicyHub
 
-An insurance policy and claims platform: an ASP.NET Core API in C#, an Angular app, and PostgreSQL or SQL Server. Each security control has an automated test that attempts the attack, and CI runs all of them on every pull request.
+An insurance policy and claims platform: an ASP.NET Core API in C#, an Angular app, and PostgreSQL or SQL Server. The security controls are backed by automated tests that attempt the attack, and CI runs them on every pull request.
 
 ## What it does
 
@@ -10,11 +10,11 @@ Customers file claims on their policies and upload documents. Agents create poli
 
 - Access tokens last 10 minutes. Refresh tokens work once, and using one twice ends the session.
 - Two-step sign-in with an authenticator app, required for administrators.
-- Every record is checked against the caller twice: in the query and again after loading. On PostgreSQL, row-level security checks a third time.
+- Policies and claims are checked against the caller twice: in the query and again after loading. On PostgreSQL, row-level security checks a third time.
 - Parallel claims cannot exceed a policy's coverage, and a repeated submission creates one claim.
 - The API's database role cannot change tables or edit the audit log.
 
-The attack tests cover access to other users' records, SQL injection, forged tokens, token reuse, mass assignment, disguised uploads and race conditions. There are 146 of them on PostgreSQL and 126 on SQL Server. [Security controls](docs/security-controls.md) links each risk to its code and test, and lists the known limits.
+The attack tests cover access to other users' records, SQL injection, forged tokens, token reuse, mass assignment, disguised uploads and race conditions. There are 146 of them on PostgreSQL and 126 on SQL Server. [Security controls](docs/security-controls.md) links each risk to its code and, where there is one, its test. It also lists the known limits.
 
 ## Built with
 

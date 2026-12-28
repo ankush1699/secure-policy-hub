@@ -1,8 +1,32 @@
 # SecurePolicyHub
 
-An insurance policy and claims platform built with ASP.NET Core, Angular and PostgreSQL, with SQL Server as a second option. Its security claims are backed by automated tests that attempt the attack.
+An insurance policy and claims platform: an ASP.NET Core API in C#, an Angular app, and PostgreSQL or SQL Server. Each security control has an automated test that attempts the attack, and CI runs all of them on every pull request.
 
-The project is built in phases. [PLAN.md](PLAN.md) has the full design; [docs/END_TO_END.md](docs/END_TO_END.md) describes what works today.
+## What it does
+
+Customers file claims on their policies and upload documents. Agents create policies for the customers assigned to them. Adjusters decide claims, and a claim above 10,000 needs two different adjusters. Administrators manage roles and read the audit log, but cannot approve claims.
+
+## Security
+
+- Access tokens last 10 minutes. Refresh tokens work once, and using one twice ends the session.
+- Two-step sign-in with an authenticator app, required for administrators.
+- Every record is checked against the caller twice: in the query and again after loading. On PostgreSQL, row-level security checks a third time.
+- Parallel claims cannot exceed a policy's coverage, and a repeated submission creates one claim.
+- The API's database role cannot change tables or edit the audit log.
+
+The attack tests cover access to other users' records, SQL injection, forged tokens, token reuse, mass assignment, disguised uploads and race conditions. There are 146 of them on PostgreSQL and 126 on SQL Server. [Security controls](docs/security-controls.md) links each risk to its code and test, and lists the known limits.
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| API | .NET 10, ASP.NET Core, Entity Framework Core, ASP.NET Core Identity |
+| Web | Angular 22, TypeScript, Angular Material, nginx |
+| Data | PostgreSQL 18, SQL Server 2022 with a T-SQL stored procedure |
+| Tests | xUnit, Testcontainers, Vitest, Playwright |
+| Delivery | Docker Compose, GitHub Actions, Grype and OWASP ZAP scans |
+
+Bicep files for Azure Container Apps are included, but the app has not been deployed.
 
 ## Run it
 
@@ -24,10 +48,6 @@ grep FIRST_ADMIN .env
 Administrators need two-step sign-in: the app asks you to scan a QR code with an authenticator app first.
 
 Stop with `docker compose down`. Add `-v` to delete the data as well.
-
-**Coming from the phase 1 version?** The database roles are created only with a new data directory. Run `docker compose down -v` once, then the two commands above.
-
-**Coming from an older version?** Run `./scripts/init-env.sh` again. It adds new values to `.env` and keeps the existing ones.
 
 To start with example people, policies and claims, add the demo file. The accounts are listed in [the demo script](docs/demo-video.md).
 
@@ -61,8 +81,9 @@ Requires the .NET 10 SDK and Node 24. Codespaces has both.
 | [Architecture](docs/architecture.md) | Diagrams of the containers, layers and request path |
 | [Security controls](docs/security-controls.md) | Each risk, the code that stops it and the test that attacks it |
 | [Threat model](docs/threat-model.md) | What could go wrong, what is done about it, what is left |
-| [Walkthrough](docs/walkthrough.md) | Reading order, Spring Boot comparisons, interview questions |
+| [Walkthrough](docs/walkthrough.md) | Reading order, Spring Boot comparisons, questions about the design |
 | [Query tuning](docs/query-tuning.md) | One slow query, with plans before and after |
 | [Deployment](docs/deployment.md) | How to run it in Azure, with cost and limits. Not deployed yet. |
 | [Demo video script](docs/demo-video.md) | Four minutes, step by step |
+| [Plan](PLAN.md) | The design as written before the first line of code |
 | [Decisions](docs/adr/) | One record per major decision |

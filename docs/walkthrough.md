@@ -100,7 +100,7 @@ Then, for phase 7:
 
 Service lifetimes differ from Spring's default singleton. **Singleton** lives as long as the app, **scoped** for one request, **transient** for each use. `DbContext` is scoped, because it tracks the changes of one unit of work and is not thread-safe.
 
-## Interview questions
+## Questions about the design
 
 **Why does middleware order matter?** Each piece wraps the ones after it. The correlation ID comes before error handling so that errors carry it, and headers are attached when the response starts so that error responses get them too.
 
